@@ -1,0 +1,3253 @@
+<!DOCTYPE html>
+<!-- Production Ready: Bangrakam-had (Singapore) with Publishable Key embedded -->
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ระบบติดตามยาความเสี่ยงสูง (HAD) — โรงพยาบาลบางระกำ</title>
+
+  <!-- Fonts: Noto Sans Thai -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Noto Sans Thai"', 'sans-serif'] },
+          colors: {
+            navy: { 900: '#0F294A', 800: '#17375E', 700: '#1E40AF' },
+            medteal: { 700: '#0E7490', 600: '#0891B2', 50: '#ECFEFF' }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Libraries: Supabase JS v2, SheetJS (Excel/CSV), Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    body { font-family: 'Noto Sans Thai', sans-serif; background-color: #F1F5F9; color: #1E293B; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .drop-active { border-color: #0E7490 !important; background-color: #ECFEFF !important; }
+    .a4-paper {
+      background: #FFFFFF;
+      max-width: 210mm;
+      margin: 0 auto;
+      padding: 16mm 15mm;
+      box-shadow: 0 10px 25px rgba(15, 41, 74, 0.10);
+      border: 1px solid #CBD5E1;
+      border-radius: 10px;
+      color: #111827;
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+    .a4-paper table { width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 10px; }
+    .a4-paper th, .a4-paper td { border: 1px solid #64748B; padding: 5px 7px; font-size: 12.2px; }
+    .a4-paper th { background: #E8EFF7; color: #0F294A; font-weight: 700; text-align: center; }
+    .a4-paper .rpt-sec-title {
+      background: #E8EFF7;
+      border-left: 4px solid #0F294A;
+      color: #0F294A;
+      font-weight: 700;
+      padding: 5px 10px;
+      margin-top: 12px;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+    @media print {
+      @page { size: A4 portrait; margin: 10mm 12mm; }
+      .no-print { display: none !important; }
+      body { background: #FFFFFF !important; padding: 0 !important; margin: 0 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      main { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+      .print-card { box-shadow: none !important; border: 1px solid #CBD5E1 !important; break-inside: avoid; }
+      .a4-paper { max-width: 100% !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; border: none !important; border-radius: 0 !important; }
+      .a4-paper thead { display: table-header-group; }
+      .a4-paper tr, .avoid-break { break-inside: avoid; page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-20 md:pb-8">
+
+  <!-- ===================================================================== -->
+  <!-- TOAST NOTIFICATION                                                    -->
+  <!-- ===================================================================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm no-print"></div>
+
+  <!-- ===================================================================== -->
+  <!-- LOGIN / CONNECTION SCREEN                                             -->
+  <!-- ===================================================================== -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-navy-900 via-navy-800 to-medteal-700">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden fade-in">
+      <div class="bg-navy-900 text-white p-6 text-center">
+        <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-white/15 flex items-center justify-center text-3xl">💊</div>
+        <h1 class="text-xl font-bold leading-snug">ระบบติดตามยาความเสี่ยงสูง (HAD)</h1>
+        <p class="text-sm text-blue-200 mt-1">ฝ่ายเภสัชกรรม โรงพยาบาลบางระกำ จังหวัดพิษณุโลก</p>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <!-- Connection Status Pill -->
+        <div id="config-status-box" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <div class="flex items-center gap-2">
+            <span id="config-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            <span id="config-label" class="font-medium text-slate-700">ยังไม่ได้ตั้งค่า Supabase URL</span>
+          </div>
+          <button onclick="openConfigModal()" class="text-blue-700 font-semibold hover:underline">ตั้งค่าเชื่อมต่อ</button>
+        </div>
+
+        <!-- Login Form (Single Shared Password + 9 Pharmacists Dropdown) -->
+        <form id="login-form" onsubmit="handleLogin(event)" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">เลือกชื่อเภสัชกรผู้ปฏิบัติงาน (9 ท่าน)</label>
+            <select id="login-display-name" required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">รหัสผ่านกลางฝ่ายเภสัชกรรม (Password เดียวใช้ร่วมกัน)</label>
+            <input id="login-password" type="password" required placeholder="กรอกรหัสผ่านกลางของฝ่ายฯ"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none" />
+            <div class="text-[11px] text-slate-400 mt-1">บัญชีกลาง: <code id="login-team-email-hint" class="text-slate-600">had@bangrakam.local</code> (เปลี่ยนได้ในปุ่มตั้งค่าเชื่อมต่อ)</div>
+          </div>
+          <button type="submit" id="btn-login"
+            class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-semibold text-sm shadow-md transition">
+            🔐 เข้าสู่ระบบ (Supabase Online)
+          </button>
+        </form>
+
+        <div class="relative flex py-1 items-center">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="flex-shrink mx-3 text-xs text-slate-400">หรือทดลองใช้งานก่อนตั้งค่าฐานข้อมูล</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+
+        <button onclick="enterDemoMode()"
+          class="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-sm transition">
+          🚀 เข้าใช้งานโหมดทดลอง (Demo Mode — ทดสอบได้ครบทุกเมนู)
+        </button>
+
+        <p class="text-[11px] text-center text-slate-400 leading-relaxed">
+          รองรับความปลอดภัย PDPA (Row Level Security) • นำเข้าจาก HOSxP ไม่ซ้ำด้วย <code class="text-slate-600">hos_guid</code>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN APPLICATION SHELL                                                -->
+  <!-- ===================================================================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-40 bg-navy-900 text-white shadow-md no-print">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-lg shrink-0">💊</div>
+          <div class="min-w-0">
+            <div class="font-bold text-sm sm:text-base truncate">HAD Monitor — รพ.บางระกำ</div>
+            <div class="flex items-center gap-1.5 text-[11px] text-blue-200">
+              <span id="mode-badge" class="px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 font-medium shrink-0">Demo Mode</span>
+              <label for="header-pharmacist-select" class="sr-only">สลับชื่อเภสัชกร</label>
+              <select id="header-pharmacist-select" onchange="onHeaderPharmacistChange()" title="คลิกสลับชื่อเภสัชกรผู้ติดตามได้ทันที"
+                class="bg-white/15 hover:bg-white/25 text-white text-[11px] font-semibold rounded-md px-1.5 py-0.5 border border-white/25 outline-none cursor-pointer">
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desktop Tabs -->
+        <nav class="hidden md:flex items-center gap-1">
+          <button onclick="switchTab('queue')" data-tab="queue" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">📋 คิวติดตาม</button>
+          <button onclick="switchTab('import')" data-tab="import" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">📥 นำเข้า HOSxP</button>
+          <button onclick="switchTab('registry')" data-tab="registry" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">⚠️ ทะเบียน ADR/ME</button>
+          <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">📊 Dashboard HA</button>
+          <button onclick="switchTab('reports')" data-tab="reports" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">🖨️ พิมพ์รายงาน</button>
+        </nav>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="refreshAllData()" title="รีเฟรชข้อมูล" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm">🔄</button>
+          <button onclick="openConfigModal()" title="ตั้งค่า Supabase & ชื่อผู้ใช้" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm">⚙️</button>
+          <button onclick="handleLogout()" title="ออกจากระบบ" class="px-2.5 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/35 text-red-100 text-xs font-medium transition">ออก</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 flex-1">
+
+      <!-- ================================================================= -->
+      <!-- TAB 1: MOBILE-FIRST WARD / ER MONITORING QUEUE                    -->
+      <!-- ================================================================= -->
+      <section id="tab-queue" class="tab-panel space-y-4 fade-in">
+        <!-- Top Controls Row -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-navy-900">คิวติดตามใบมอนิเตอร์ยา HAD</h2>
+              <p class="text-xs text-slate-500">ตัดรอบรับใบเบิก ER &amp; IPD Paperless 09:30 น. • แตะปิดเคสปกติได้ใน 1 คลิก</p>
+            </div>
+            <button onclick="openManualModal()"
+              class="px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
+              <span>➕</span> เพิ่มเคสเอง
+            </button>
+          </div>
+
+          <!-- Search + Status Toggle -->
+          <div class="flex flex-col sm:flex-row gap-2">
+            <div class="relative flex-1">
+              <span class="absolute left-3 top-2.5 text-slate-400 text-sm">🔍</span>
+              <input id="queue-search" type="text" oninput="renderQueue()" placeholder="ค้นหา HN, ชื่อต้น, เตียง, ชื่อยา..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-medteal-600 outline-none" />
+            </div>
+            <div class="flex bg-slate-100 p-1 rounded-xl shrink-0">
+              <button onclick="setQueueStatusFilter('pending')" data-qstat="pending" class="qstat-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold transition">รอติดตาม</button>
+              <button onclick="setQueueStatusFilter('done')" data-qstat="done" class="qstat-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold transition">ติดตามแล้ว</button>
+              <button onclick="setQueueStatusFilter('all')" data-qstat="all" class="qstat-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold transition">ทั้งหมด</button>
+            </div>
+          </div>
+
+          <!-- Unit Filter Chips -->
+          <div id="unit-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+        </div>
+
+        <!-- Queue Cards Grid -->
+        <div id="queue-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 2: HOSxP EXCEL / CSV DRAG & DROP IMPORT (DESKTOP READY)       -->
+      <!-- ================================================================= -->
+      <section id="tab-import" class="tab-panel hidden space-y-4 fade-in">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-navy-900">นำเข้าข้อมูลสั่งใช้ยา HAD จาก HOSxP</h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                ลากไฟล์ Excel (<code>.xlsx</code>, <code>.xls</code>) หรือ <code>.csv</code> ที่ Export จาก HOSxP มาวางได้เลย ระบบจะจับคู่ชื่อยา 12 รายการ แปลงปีงบประมาณ พ.ศ. และตัดรายการซ้ำด้วย <code>hos_guid</code> อัตโนมัติ (ไม่ทับผลติดตามเดิม)
+              </p>
+            </div>
+            <button onclick="downloadSampleHosxp()"
+              class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs sm:text-sm font-semibold transition">
+              📥 ดาวน์โหลดไฟล์ตัวอย่าง HOSxP (.xlsx)
+            </button>
+          </div>
+
+          <!-- Drop Zone -->
+          <div id="drop-zone" onclick="document.getElementById('file-input').click()"
+            class="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center cursor-pointer hover:border-medteal-600 hover:bg-slate-50 transition">
+            <input id="file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelect(event)" />
+            <div class="text-4xl mb-2">📂</div>
+            <div class="text-sm sm:text-base font-semibold text-navy-900">คลิกเลือกไฟล์ หรือ ลากไฟล์รายงานจาก HOSxP มาวางที่นี่</div>
+            <div class="text-xs text-slate-500 mt-1">รองรับ .xlsx, .xls, .csv • รองรับวันที่ทั้ง พ.ศ. และ ค.ศ. • จับคู่ชื่อยาอัตโนมัติ</div>
+          </div>
+
+          <!-- PDPA & Department Options -->
+          <div class="flex flex-wrap items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs sm:text-sm">
+            <label class="flex items-center gap-2 cursor-pointer font-medium text-navy-900">
+              <input id="opt-exact-unit" type="checkbox" checked onchange="reprocessImportedRows()" class="w-4 h-4 accent-navy-900 rounded" />
+              ใช้ชื่อตึกผู้ป่วยในตามไฟล์นำเข้าโดยตรง (เคสที่ไม่ใช่ผู้ป่วยใน/OPD แปลงเป็น ER อัตโนมัติ)
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+              <input id="opt-mask-surname" type="checkbox" checked onchange="reprocessImportedRows()" class="w-4 h-4 accent-navy-900 rounded" />
+              ตัดนามสกุลผู้ป่วยอัตโนมัติ (PDPA: เก็บเฉพาะคำนำหน้า + ชื่อต้น)
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+              <input id="opt-skip-nonhad" type="checkbox" checked onchange="reprocessImportedRows()" class="w-4 h-4 accent-navy-900 rounded" />
+              ข้ามรายการที่ไม่ใช่ยา HAD 12 รายการอัตโนมัติ
+            </label>
+          </div>
+
+          <!-- Column Mapping Panel (Shown after file loaded) -->
+          <div id="import-mapping-panel" class="hidden space-y-4 border-t border-slate-200 pt-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-navy-900">1) ตรวจสอบการจับคู่คอลัมน์ (ปรับเปลี่ยนได้หากชื่อหัวตาราง HOSxP ต่างจากค่าเริ่มต้น)</h3>
+              <span id="import-file-badge" class="text-xs px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 font-semibold"></span>
+            </div>
+            <div id="column-mapper-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5"></div>
+
+            <!-- Import Summary & Execute -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-xl p-3.5">
+              <div id="import-summary-text" class="text-xs sm:text-sm text-emerald-900 font-medium"></div>
+              <div class="flex items-center gap-2">
+                <button onclick="clearImport()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50">ยกเลิก</button>
+                <button id="btn-execute-import" onclick="executeImport()"
+                  class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+                  🚀 นำเข้าสู่ฐานข้อมูล (ข้ามซ้ำอัตโนมัติ)
+                </button>
+              </div>
+            </div>
+
+            <!-- Preview Table -->
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-100 text-slate-700 font-semibold">
+                  <tr>
+                    <th class="px-3 py-2">#</th>
+                    <th class="px-3 py-2">วันที่ / เวลา</th>
+                    <th class="px-3 py-2">ปีงบ/เดือน</th>
+                    <th class="px-3 py-2">หน่วยบริการ</th>
+                    <th class="px-3 py-2">HN / ผู้ป่วย</th>
+                    <th class="px-3 py-2">ชื่อยาในไฟล์ → ชื่อมาตรฐาน HAD</th>
+                    <th class="px-3 py-2 text-center">แอมป์</th>
+                    <th class="px-3 py-2">สถานะตรวจสอบ</th>
+                  </tr>
+                </thead>
+                <tbody id="import-preview-body" class="divide-y divide-slate-100 bg-white"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 3: ADR / ME REGISTRY & FULL HISTORY LOG                       -->
+      <!-- ================================================================= -->
+      <section id="tab-registry" class="tab-panel hidden space-y-4 fade-in">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-navy-900">ทะเบียนประวัติการติดตาม &amp; รายงาน ADR / Med Error</h2>
+              <p class="text-xs text-slate-500">ตรวจสอบย้อนหลังรายเคส กรองเคสพบ ADR/ME และเคส ER รอส่งคืนเวชระเบียนสแกน OPD อิเล็กทรอนิกส์</p>
+            </div>
+            <button onclick="exportRegistryExcel()"
+              class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+              📥 Export Excel (.xlsx)
+            </button>
+          </div>
+
+          <!-- Filters -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            <select id="reg-fy" onchange="renderRegistry()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white"></select>
+            <select id="reg-month" onchange="renderRegistry()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ALL">ทุกเดือน</option>
+              <option value="ต.ค.">ต.ค.</option><option value="พ.ย.">พ.ย.</option><option value="ธ.ค.">ธ.ค.</option>
+              <option value="ม.ค.">ม.ค.</option><option value="ก.พ.">ก.พ.</option><option value="มี.ค.">มี.ค.</option>
+              <option value="เม.ย.">เม.ย.</option><option value="พ.ค.">พ.ค.</option><option value="มิ.ย.">มิ.ย.</option>
+              <option value="ก.ค.">ก.ค.</option><option value="ส.ค.">ส.ค.</option><option value="ก.ย.">ก.ย.</option>
+            </select>
+            <select id="reg-unit" onchange="renderRegistry()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ALL">ทุกแผนก (ตามไฟล์นำเข้า)</option>
+            </select>
+            <select id="reg-drug" onchange="renderRegistry()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ALL">ยา HAD ทั้งหมด (12 รายการ)</option>
+            </select>
+            <select id="reg-pharmacist" onchange="renderRegistry()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ALL">เภสัชกรทุกคน (9 ท่าน)</option>
+            </select>
+            <select id="reg-quick" onchange="renderRegistry()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ALL">แสดงทุกสถานะ</option>
+              <option value="ADR_ME">⚠️ เฉพาะพบ ADR หรือ ME</option>
+              <option value="ER_PENDING">📄 เฉพาะ ER รอส่งคืนเวชระเบียน</option>
+              <option value="INCOMPLETE">❗ เฉพาะใบมอนิเตอร์กรอกไม่ครบ</option>
+            </select>
+            <input id="reg-search" type="text" oninput="renderRegistry()" placeholder="ค้นหา HN / ชื่อ..."
+              class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm outline-none" />
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-navy-900 text-white">
+                <tr>
+                  <th class="px-3 py-2.5">วันที่สั่งใช้</th>
+                  <th class="px-3 py-2.5">หน่วย / เตียง</th>
+                  <th class="px-3 py-2.5">HN / ผู้ป่วย</th>
+                  <th class="px-3 py-2.5">ยา HAD (แอมป์)</th>
+                  <th class="px-3 py-2.5 text-center">สถานะติดตาม</th>
+                  <th class="px-3 py-2.5 text-center">ADR / ME</th>
+                  <th class="px-3 py-2.5">สแกน ER / ผู้ติดตาม</th>
+                  <th class="px-3 py-2.5 text-center">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="registry-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+          </div>
+          <div id="registry-count" class="text-xs text-slate-500 text-right"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 4: HA EXECUTIVE SUMMARY DASHBOARD                             -->
+      <!-- ================================================================= -->
+      <section id="tab-dashboard" class="tab-panel hidden space-y-4 fade-in">
+        <!-- Dashboard Header + Flexible Period Filters (Year / Quarter / Month / Custom Date Range) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3 print-card">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-navy-900">รายงานสรุปผลการติดตามการใช้ยาความเสี่ยงสูง (HAD) — มาตรฐาน HA</h2>
+              <p id="dash-subtitle" class="text-xs text-slate-500">ฝ่ายเภสัชกรรม โรงพยาบาลบางระกำ จังหวัดพิษณุโลก</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 no-print">
+              <button onclick="exportHaReportExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold transition">📥 Export ตาราง HA</button>
+              <button onclick="openPrintCenterFromDashboard()" class="px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs sm:text-sm font-semibold transition">🖨️ ไปหน้าพิมพ์รายงานเสนอหัวหน้า</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 no-print">
+            <select id="dash-mode" onchange="onDashModeChange()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-bold text-navy-900 bg-blue-50">
+              <option value="YEAR">📅 รายปีงบประมาณ</option>
+              <option value="QUARTER">📊 รายไตรมาส (Q1–Q4)</option>
+              <option value="MONTH">🗓️ รายเดือน</option>
+              <option value="RANGE">📆 กำหนดช่วงวันที่เอง (ตั้งแต่ – ถึง)</option>
+            </select>
+
+            <select id="dash-fy" onchange="renderDashboard()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold text-navy-900 bg-amber-50"></select>
+
+            <select id="dash-quarter" onchange="renderDashboard()" class="hidden px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="Q1">ไตรมาส 1 (ต.ค.–ธ.ค.)</option>
+              <option value="Q2">ไตรมาส 2 (ม.ค.–มี.ค.)</option>
+              <option value="Q3">ไตรมาส 3 (เม.ย.–มิ.ย.)</option>
+              <option value="Q4">ไตรมาส 4 (ก.ค.–ก.ย.)</option>
+            </select>
+
+            <select id="dash-month" onchange="renderDashboard()" class="hidden px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ต.ค.">เดือน ตุลาคม</option><option value="พ.ย.">เดือน พฤศจิกายน</option><option value="ธ.ค.">เดือน ธันวาคม</option>
+              <option value="ม.ค.">เดือน มกราคม</option><option value="ก.พ.">เดือน กุมภาพันธ์</option><option value="มี.ค.">เดือน มีนาคม</option>
+              <option value="เม.ย.">เดือน เมษายน</option><option value="พ.ค.">เดือน พฤษภาคม</option><option value="มิ.ย.">เดือน มิถุนายน</option>
+              <option value="ก.ค.">เดือน กรกฎาคม</option><option value="ส.ค.">เดือน สิงหาคม</option><option value="ก.ย.">เดือน กันยายน</option>
+            </select>
+
+            <div id="dash-range-wrap" class="hidden flex flex-wrap items-center gap-1.5 text-xs sm:text-sm">
+              <span class="text-slate-600 font-semibold">ตั้งแต่:</span>
+              <input id="dash-start" type="date" onchange="renderDashboard()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm" />
+              <span class="text-slate-600 font-semibold">ถึง:</span>
+              <input id="dash-end" type="date" onchange="renderDashboard()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 Executive KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 border-t-4 border-t-blue-700 print-card">
+            <div class="text-xs font-semibold text-slate-500">ปริมาณการสั่งใช้รวม</div>
+            <div id="kpi-orders" class="text-2xl sm:text-3xl font-bold text-navy-900 mt-1">0 ครั้ง</div>
+            <div id="kpi-orders-sub" class="text-xs text-slate-500 mt-1">WARD 0% | ER 0% • 0 แอมป์</div>
+          </div>
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 border-t-4 border-t-emerald-600 print-card">
+            <div class="text-xs font-semibold text-slate-500">อัตราการติดตาม (Monitor Rate)</div>
+            <div id="kpi-rate" class="text-2xl sm:text-3xl font-bold text-emerald-700 mt-1">0.0%</div>
+            <div id="kpi-rate-sub" class="text-xs text-slate-500 mt-1">ติดตามแล้ว 0 / 0 ครั้ง</div>
+          </div>
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 border-t-4 border-t-amber-500 print-card">
+            <div class="text-xs font-semibold text-slate-500">อาการไม่พึงประสงค์ (ADR)</div>
+            <div id="kpi-adr" class="text-2xl sm:text-3xl font-bold text-amber-700 mt-1">0 ราย</div>
+            <div id="kpi-adr-sub" class="text-xs text-slate-500 mt-1">จากการติดตามผู้ป่วยจริง</div>
+          </div>
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 border-t-4 border-t-red-600 print-card">
+            <div class="text-xs font-semibold text-slate-500">ความคลาดเคลื่อนทางยา (ME)</div>
+            <div id="kpi-me" class="text-2xl sm:text-3xl font-bold text-red-700 mt-1">0 ครั้ง</div>
+            <div id="kpi-me-sub" class="text-xs text-slate-500 mt-1">บันทึกเข้าสู่ระบบบริหารความเสี่ยง</div>
+          </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 print-card">
+            <h3 class="text-sm font-bold text-navy-900 mb-2">แนวโน้มอัตราการติดตามย้อนหลัง (ปีงบ 2567 – ปัจจุบัน)</h3>
+            <div class="h-56"><canvas id="chart-trend"></canvas></div>
+          </div>
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 print-card">
+            <h3 class="text-sm font-bold text-navy-900 mb-2">สัดส่วนการสั่งใช้แยกตามหน่วยบริการ (WARD vs ER)</h3>
+            <div class="h-56 flex items-center justify-center"><canvas id="chart-unit"></canvas></div>
+          </div>
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 print-card">
+            <h3 class="text-sm font-bold text-navy-900 mb-2">ปริมาณสั่งใช้ vs ติดตามได้ (แยกตามยา HAD)</h3>
+            <div class="h-56"><canvas id="chart-drugs"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Official HA 12-Drug Summary Table -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3 print-card">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-navy-900">ตารางสรุปการสั่งใช้และการติดตามแยกตามรายชื่อยา HAD ทั้ง 12 รายการ (เรียงตามปริมาณสั่งใช้)</h3>
+            <p class="text-xs text-slate-500">รูปแบบมาตรฐานตรงตามเอกสารสรุปผลงานระบบยาความเสี่ยงสูง (HAD) สำหรับยื่นผู้เยี่ยมสำรวจ HA</p>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-xs sm:text-sm text-left">
+              <thead class="bg-navy-900 text-white">
+                <tr>
+                  <th class="px-2.5 py-2.5 text-center">ลำดับ</th>
+                  <th class="px-3 py-2.5">รายชื่อยา HAD</th>
+                  <th class="px-2.5 py-2.5 text-center">WARD</th>
+                  <th class="px-2.5 py-2.5 text-center">ER</th>
+                  <th class="px-2.5 py-2.5 text-center">จำนวนแอมป์</th>
+                  <th class="px-2.5 py-2.5 text-center">สัดส่วน</th>
+                  <th class="px-2.5 py-2.5 text-center">สั่งใช้รวม</th>
+                  <th class="px-2.5 py-2.5 text-center">ติดตามได้</th>
+                  <th class="px-2.5 py-2.5 text-center">อัตราติดตาม</th>
+                  <th class="px-2.5 py-2.5 text-center">ADR</th>
+                  <th class="px-2.5 py-2.5 text-center">ME</th>
+                </tr>
+              </thead>
+              <tbody id="ha-table-body" class="divide-y divide-slate-100"></tbody>
+              <tfoot id="ha-table-foot" class="bg-blue-50 font-bold text-navy-900 border-t-2 border-navy-900"></tfoot>
+            </table>
+          </div>
+          <div id="ha-table-footnote" class="text-xs text-slate-600 space-y-0.5 pt-1"></div>
+        </div>
+
+        <!-- Dynamic Department Summary Table (Follows Imported File Names) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3 print-card">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-navy-900">ตารางสรุปการสั่งใช้และการติดตามแยกตามแผนก / หอผู้ป่วย (อ้างอิงชื่อแผนกตามไฟล์นำเข้า)</h3>
+            <p class="text-xs text-slate-500">สร้างรายชื่อแผนกอัตโนมัติตามข้อมูลที่นำเข้าจาก HOSxP เพื่อดูความครอบคลุมการติดตามของแต่ละจุดบริการ</p>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-xs sm:text-sm text-left">
+              <thead class="bg-medteal-700 text-white">
+                <tr>
+                  <th class="px-2.5 py-2.5 text-center">ลำดับ</th>
+                  <th class="px-3 py-2.5">ชื่อแผนก / หอผู้ป่วย (ตามไฟล์นำเข้า)</th>
+                  <th class="px-2.5 py-2.5 text-center">กลุ่มรายงาน HA</th>
+                  <th class="px-2.5 py-2.5 text-center">สั่งใช้รวม (ครั้ง)</th>
+                  <th class="px-2.5 py-2.5 text-center">จำนวนแอมป์</th>
+                  <th class="px-2.5 py-2.5 text-center">ติดตามได้ (ครั้ง)</th>
+                  <th class="px-2.5 py-2.5 text-center">อัตราติดตาม</th>
+                  <th class="px-2.5 py-2.5 text-center">ADR</th>
+                  <th class="px-2.5 py-2.5 text-center">ME</th>
+                </tr>
+              </thead>
+              <tbody id="ha-dept-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- TAB 5: PRINT REPORT CENTER (5 OFFICIAL REPORTS FOR HEAD / PTC / HA)-->
+      <!-- ================================================================= -->
+      <section id="tab-reports" class="tab-panel hidden space-y-4 fade-in">
+
+        <!-- Control Bar (Hidden when Printing) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4 no-print">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-navy-900">ศูนย์พิมพ์รายงานเสนอหัวหน้าฝ่ายฯ / คณะกรรมการ PTC / ผู้เยี่ยมสำรวจ HA</h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">เลือกช่วงวันที่ เดือน ไตรมาส หรือปีงบประมาณ • พิมพ์ข้อความส่วนการพัฒนา (CQI) เพิ่มเองได้ • สั่งพิมพ์ A4 / PDF หรือส่งออกเป็นไฟล์ Word (.doc)</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="exportReportWord()" class="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition">📄 ดาวน์โหลดไฟล์ Word (.doc)</button>
+              <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition">🖨️ พิมพ์ / บันทึก PDF (A4)</button>
+            </div>
+          </div>
+
+          <!-- Step 1: Select Report Type (5 Designed Formats) -->
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-slate-600">1) เลือกรูปแบบรายงานที่ต้องการพิมพ์ (ออกแบบครบ 5 แบบสำหรับงานระบบยา HAD):</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              <button onclick="setReportType('HA_3P')" data-rtype="HA_3P" class="rtype-btn text-left p-2.5 rounded-xl border transition">
+                <div class="font-bold text-xs">1. สรุปผลงาน HAD แบบ HA (3P)</div>
+                <div class="text-[11px] opacity-80 mt-0.5">เสนอหัวหน้า/ผอ. ครบตารางเปรียบเทียบรายปี + 12 ยา + แผน CQI</div>
+              </button>
+              <button onclick="setReportType('PTC')" data-rtype="PTC" class="rtype-btn text-left p-2.5 rounded-xl border transition">
+                <div class="font-bold text-xs">2. รายงานเสนอที่ประชุม PTC</div>
+                <div class="text-[11px] opacity-80 mt-0.5">Top 5 ยา, ยายอดใช้ 0 (Dead Stock), ใบมอนิเตอร์ไม่ครบ, ขอมติ</div>
+              </button>
+              <button onclick="setReportType('ADR_ME')" data-rtype="ADR_ME" class="rtype-btn text-left p-2.5 rounded-xl border transition">
+                <div class="font-bold text-xs">3. รายงาน ADR &amp; Med Error</div>
+                <div class="text-[11px] opacity-80 mt-0.5">แยกระดับ Category A–I, รายละเอียดเคส, Trigger Tool &amp; RCA</div>
+              </button>
+              <button onclick="setReportType('ER_SCAN')" data-rtype="ER_SCAN" class="rtype-btn text-left p-2.5 rounded-xl border transition">
+                <div class="font-bold text-xs">4. ใบคุมส่งคืนใบมอนิเตอร์ ER</div>
+                <div class="text-[11px] opacity-80 mt-0.5">ส่งงานเวชระเบียนสแกนเข้า OPD อิเล็กทรอนิกส์ (มีช่องเซ็นรับ-ส่ง)</div>
+              </button>
+              <button onclick="setReportType('ROUND_SHEET')" data-rtype="ROUND_SHEET" class="rtype-btn text-left p-2.5 rounded-xl border transition">
+                <div class="font-bold text-xs">5. ใบเดินตรวจคิวประจำวัน</div>
+                <div class="text-[11px] opacity-80 mt-0.5">พิมพ์คิวรอติดตามแยกตึก/เตียง (แผนสำรองกระดาษเมื่อเน็ตล่ม)</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 2: Flexible Date / Month / Quarter / Year Selector -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+            <div class="text-xs font-bold text-slate-600">2) เลือกช่วงเวลาที่ต้องการสรุปรายงาน (เลือกได้ทั้ง วันที่ / เดือน / ไตรมาส / ปีงบประมาณ):</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="rpt-mode" onchange="onRptModeChange()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-bold text-navy-900 bg-blue-50">
+                <option value="YEAR">📅 รายปีงบประมาณ</option>
+                <option value="QUARTER">📊 รายไตรมาส (Q1–Q4)</option>
+                <option value="MONTH">🗓️ รายเดือน</option>
+                <option value="RANGE">📆 กำหนดช่วงวันที่เอง (ตั้งแต่ – ถึง)</option>
+              </select>
+
+              <select id="rpt-fy" onchange="renderPrintableReport()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold text-navy-900 bg-amber-50"></select>
+
+              <select id="rpt-quarter" onchange="renderPrintableReport()" class="hidden px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+                <option value="Q1">ไตรมาส 1 (ต.ค.–ธ.ค.)</option>
+                <option value="Q2">ไตรมาส 2 (ม.ค.–มี.ค.)</option>
+                <option value="Q3">ไตรมาส 3 (เม.ย.–มิ.ย.)</option>
+                <option value="Q4">ไตรมาส 4 (ก.ค.–ก.ย.)</option>
+              </select>
+
+              <select id="rpt-month" onchange="renderPrintableReport()" class="hidden px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white">
+                <option value="ต.ค.">เดือน ตุลาคม</option><option value="พ.ย.">เดือน พฤศจิกายน</option><option value="ธ.ค.">เดือน ธันวาคม</option>
+                <option value="ม.ค.">เดือน มกราคม</option><option value="ก.พ.">เดือน กุมภาพันธ์</option><option value="มี.ค.">เดือน มีนาคม</option>
+                <option value="เม.ย.">เดือน เมษายน</option><option value="พ.ค.">เดือน พฤษภาคม</option><option value="มิ.ย.">เดือน มิถุนายน</option>
+                <option value="ก.ค.">เดือน กรกฎาคม</option><option value="ส.ค.">เดือน สิงหาคม</option><option value="ก.ย.">เดือน กันยายน</option>
+              </select>
+
+              <div id="rpt-range-wrap" class="hidden flex flex-wrap items-center gap-1.5 text-xs sm:text-sm">
+                <span class="text-slate-600 font-semibold">ตั้งแต่:</span>
+                <input id="rpt-start" type="date" onchange="renderPrintableReport()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm" />
+                <span class="text-slate-600 font-semibold">ถึง:</span>
+                <input id="rpt-end" type="date" onchange="renderPrintableReport()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: Collapsible Editable CQI / Development & Signatories Panel -->
+          <div class="border border-blue-200 rounded-xl overflow-hidden">
+            <button type="button" onclick="toggleNarrativeEditor()"
+              class="w-full px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-navy-900 font-bold text-xs sm:text-sm flex items-center justify-between transition">
+              <span>✏️ 3) พิมพ์แก้ไข/เพิ่มเติมข้อความ "ปัญหา อุปสรรค แผนพัฒนา (CQI) และชื่อผู้ลงนาม" (คลิกเพื่อเปิด/ซ่อน)</span>
+              <span id="narrative-toggle-icon" class="text-blue-800">▼ เปิดแก้ไข</span>
+            </button>
+            <div id="narrative-editor-body" class="hidden p-4 bg-white space-y-3 border-t border-blue-200">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-navy-900 mb-1">กระบวนการทำงาน (Process — แก้ไข/เพิ่มเติมได้)</label>
+                  <textarea id="edit-process" rows="3" oninput="onNarrativeInput()"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-blue-600"></textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-navy-900 mb-1">ปัญหาและอุปสรรคที่พบ (Gap)</label>
+                  <textarea id="edit-gap" rows="3" oninput="onNarrativeInput()"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-blue-600"></textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-navy-900 mb-1">การแก้ไขเบื้องต้น / การสื่อสารในทีม (Action Taken)</label>
+                  <textarea id="edit-action" rows="3" oninput="onNarrativeInput()"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-blue-600"></textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-emerald-800 mb-1">แผนการพัฒนาต่อเนื่อง / นวัตกรรมอื่น ๆ (CQI — พิมพ์ตอบเพิ่มเองได้เต็มที่)</label>
+                  <textarea id="edit-cqi" rows="3" oninput="onNarrativeInput()"
+                    class="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50/30 text-xs outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-amber-900 mb-1">ข้อเสนอแนะเพิ่มเติมถึงหัวหน้าฝ่ายฯ / ประเด็นขอมติคณะกรรมการ PTC / การวิเคราะห์ RCA</label>
+                <textarea id="edit-extra" rows="2" oninput="onNarrativeInput()"
+                  class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/30 text-xs outline-none focus:ring-2 focus:ring-amber-600"></textarea>
+              </div>
+
+              <!-- Signatories -->
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-200">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ชื่อผู้จัดทำ (เสนอหัวหน้า)</label>
+                  <input id="sig-maker" list="pharmacist-datalist" type="text" oninput="onNarrativeInput()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+                  <datalist id="pharmacist-datalist"></datalist>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ชื่อหัวหน้าฝ่ายเภสัชกรรม</label>
+                  <input id="sig-head" type="text" oninput="onNarrativeInput()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ชื่อผู้อำนวยการ รพ.</label>
+                  <input id="sig-director" type="text" oninput="onNarrativeInput()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">วันที่จัดทำรายงาน</label>
+                  <input id="sig-date" type="date" onchange="onNarrativeInput()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span class="text-[11px] text-slate-500">💾 ข้อความที่พิมพ์จะแสดงในกระดาษ A4 ด้านล่างทันทีและจำไว้ในเครื่องอัตโนมัติ</span>
+                <button type="button" onclick="resetDefaultNarratives()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">🔄 คืนค่าข้อความมาตรฐาน HA</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live A4 Print-Ready Preview Sheet -->
+        <div id="printable-report-sheet" class="a4-paper"></div>
+      </section>
+
+    </main>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-lg grid grid-cols-5 no-print">
+      <button onclick="switchTab('queue')" data-tab="queue" class="mob-nav-btn py-2 flex flex-col items-center text-[10px] font-semibold">
+        <span class="text-base leading-none mb-0.5">📋</span>คิวติดตาม
+      </button>
+      <button onclick="switchTab('import')" data-tab="import" class="mob-nav-btn py-2 flex flex-col items-center text-[10px] font-semibold">
+        <span class="text-base leading-none mb-0.5">📥</span>Import
+      </button>
+      <button onclick="switchTab('registry')" data-tab="registry" class="mob-nav-btn py-2 flex flex-col items-center text-[10px] font-semibold">
+        <span class="text-base leading-none mb-0.5">⚠️</span>ADR/ME
+      </button>
+      <button onclick="switchTab('dashboard')" data-tab="dashboard" class="mob-nav-btn py-2 flex flex-col items-center text-[10px] font-semibold">
+        <span class="text-base leading-none mb-0.5">📊</span>สรุป HA
+      </button>
+      <button onclick="switchTab('reports')" data-tab="reports" class="mob-nav-btn py-2 flex flex-col items-center text-[10px] font-semibold">
+        <span class="text-base leading-none mb-0.5">🖨️</span>พิมพ์รายงาน
+      </button>
+    </nav>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: MONITOR / EDIT PATIENT CASE                                  -->
+  <!-- ===================================================================== -->
+  <div id="monitor-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] overflow-y-auto fade-in">
+      <div class="sticky top-0 bg-navy-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">บันทึกผลการติดตามยา HAD</h3>
+          <p id="mon-patient-banner" class="text-xs text-blue-200"></p>
+        </div>
+        <button onclick="closeModal('monitor-modal')" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <form id="monitor-form" onsubmit="saveMonitorForm(event)" class="p-5 space-y-3.5">
+        <input type="hidden" id="mon-id" />
+
+        <!-- Drug Clinical Checklist Box -->
+        <div id="mon-clinical-box" class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs space-y-1">
+          <div class="font-bold text-rose-900" id="mon-drug-title"></div>
+          <div class="text-slate-700"><span class="font-semibold text-rose-800">🔍 จุดเฝ้าระวัง:</span> <span id="mon-checklist"></span></div>
+          <div class="text-slate-700"><span class="font-semibold text-emerald-800">💉 ยาต้านพิษ/แก้ไข:</span> <span id="mon-antidote"></span></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">สถานะการติดตาม</label>
+            <select id="mon-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ติดตามแล้ว">✅ ติดตามแล้ว</option>
+              <option value="ใช้ยาต่อเนื่อง">🔄 ใช้ยาต่อเนื่อง (ค้างคิวพรุ่งนี้)</option>
+              <option value="รอติดตาม">⏳ รอติดตาม</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">วันที่ติดตาม</label>
+            <input id="mon-date" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">วิธีการติดตาม</label>
+            <select id="mon-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ตรวจใบมอนิเตอร์ใน IPD Chart">ตรวจใบมอนิเตอร์ใน IPD Chart</option>
+              <option value="ตรวจใบมอนิเตอร์ ER เทียบ ER Note">ตรวจใบมอนิเตอร์ ER เทียบ ER Note</option>
+              <option value="ทบทวนเวชระเบียนย้อนหลัง">ทบทวนเวชระเบียนย้อนหลัง</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ความครบถ้วนใบมอนิเตอร์</label>
+            <select id="mon-doc" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ครบถ้วน">ครบถ้วน</option>
+              <option value="กรอกไม่ครบ">กรอกไม่ครบ (แจ้ง Feedback)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- ADR Section -->
+        <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-amber-900">อาการไม่พึงประสงค์จากการใช้ยา (ADR)</label>
+            <div class="flex gap-2">
+              <label class="flex items-center gap-1 text-xs font-medium cursor-pointer">
+                <input type="radio" name="mon-adr" value="ไม่มี ADR" checked onchange="toggleAdrMeFields()" class="accent-emerald-700" /> ไม่มี ADR
+              </label>
+              <label class="flex items-center gap-1 text-xs font-bold text-amber-900 cursor-pointer">
+                <input type="radio" name="mon-adr" value="มี ADR" onchange="toggleAdrMeFields()" class="accent-amber-600" /> พบ ADR
+              </label>
+            </div>
+          </div>
+          <div id="mon-adr-detail-wrap" class="hidden">
+            <textarea id="mon-adr-detail" rows="2" placeholder="ระบุอาการไม่พึงประสงค์ การแก้ไข และการรายงานระบบ ADR..."
+              class="w-full px-3 py-2 rounded-lg border border-amber-300 text-xs bg-white outline-none"></textarea>
+          </div>
+        </div>
+
+        <!-- ME Section -->
+        <div class="p-3 rounded-xl bg-red-50/70 border border-red-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-red-900">ความคลาดเคลื่อนทางยา (Medication Error)</label>
+            <div class="flex gap-2">
+              <label class="flex items-center gap-1 text-xs font-medium cursor-pointer">
+                <input type="radio" name="mon-me" value="ไม่มี ME" checked onchange="toggleAdrMeFields()" class="accent-emerald-700" /> ไม่มี ME
+              </label>
+              <label class="flex items-center gap-1 text-xs font-bold text-red-900 cursor-pointer">
+                <input type="radio" name="mon-me" value="มี ME" onchange="toggleAdrMeFields()" class="accent-red-600" /> พบ ME
+              </label>
+            </div>
+          </div>
+          <div id="mon-me-detail-wrap" class="hidden space-y-2">
+            <select id="mon-me-cat" class="w-full px-3 py-1.5 rounded-lg border border-red-300 text-xs bg-white">
+              <option value="">-- เลือกระดับความรุนแรง (Category A–I) --</option>
+              <option value="A">Category A (เหตุการณ์ที่อาจทำให้เกิดความคลาดเคลื่อน)</option>
+              <option value="B">Category B (เกิดความคลาดเคลื่อนแต่ไม่ถึงผู้ป่วย)</option>
+              <option value="C">Category C (ถึงผู้ป่วยแต่ไม่เกิดอันตราย)</option>
+              <option value="D">Category D (ถึงผู้ป่วย ต้องเฝ้าระวังเพิ่มเติม)</option>
+              <option value="E">Category E (เกิดอันตรายชั่วคราว ต้องให้การรักษา)</option>
+              <option value="F">Category F (นอน รพ. นานขึ้น)</option>
+              <option value="G">Category G (เกิดอันตรายถาวร)</option>
+              <option value="H">Category H (จำเป็นต้องช่วยชีวิต)</option>
+              <option value="I">Category I (เสียชีวิต)</option>
+            </select>
+            <textarea id="mon-me-detail" rows="2" placeholder="ระบุเหตุการณ์ สาเหตุ และการแก้ไข (Closed-Loop Action)..."
+              class="w-full px-3 py-2 rounded-lg border border-red-300 text-xs bg-white outline-none"></textarea>
+          </div>
+        </div>
+
+        <!-- ER Scan Status (Auto-shown for OPD/ER) -->
+        <div id="mon-er-scan-wrap" class="hidden">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">สถานะส่งคืนใบมอนิเตอร์ ER ให้เวชระเบียนสแกนเข้า OPD อิเล็กทรอนิกส์</label>
+          <select id="mon-er-scan" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="รอส่งคืนเวชระเบียน">📄 รอส่งคืนเวชระเบียน</option>
+            <option value="ส่งคืนเวชระเบียนแล้ว">✅ ส่งคืนเวชระเบียนแล้ว (ลงสมุดรับ-ส่ง)</option>
+            <option value="ไม่เกี่ยวข้อง (IPD)">ไม่เกี่ยวข้อง (IPD)</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">เภสัชกรผู้ติดตาม (เลือกจากรายชื่อ 9 ท่าน)</label>
+            <select id="mon-pharmacist" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">หมายเหตุเพิ่มเติม</label>
+            <input id="mon-note" type="text" placeholder="เช่น แจ้งพยาบาลปรับ Rate แล้ว" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="closeModal('monitor-modal')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">ยกเลิก</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm">💾 บันทึกผลติดตาม</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: MANUAL QUICK ADD CASE                                        -->
+  <!-- ===================================================================== -->
+  <div id="manual-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4 no-print">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] overflow-y-auto fade-in">
+      <div class="bg-navy-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-bold text-base">➕ เพิ่มรายการสั่งใช้ยา HAD (คีย์ด่วน)</h3>
+        <button onclick="closeModal('manual-modal')" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="manual-form" onsubmit="saveManualCase(event)" class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">วันที่สั่งใช้ยา *</label>
+            <input id="add-date" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ช่วงเวลา</label>
+            <select id="add-shift" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="ในเวลา (08:30-20:30)">ในเวลา (08:30-20:30)</option>
+              <option value="นอกเวลา (20:30-08:30)">นอกเวลา (20:30-08:30)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">แผนก / หอผู้ป่วย (เลือกจากรายชื่อที่เคยนำเข้า หรือพิมพ์ใหม่ได้) *</label>
+            <input id="add-unit" list="unit-datalist" required oninput="autoSyncAddServiceType()" placeholder="เช่น ตึกผู้ป่วยในหญิง, ตึกผู้ป่วยในชาย, ห้องคลอด, ER"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            <datalist id="unit-datalist"></datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">กลุ่มรายงาน HA</label>
+            <select id="add-service-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="WARD">WARD (ผู้ป่วยใน)</option>
+              <option value="ER">ER (ห้องฉุกเฉิน)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">เลขเตียง</label>
+          <input id="add-bed" type="text" placeholder="เช่น เตียง 5 หรือ -" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">HN *</label>
+            <input id="add-hn" type="text" required placeholder="เช่น 0012345" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อต้นผู้ป่วย (ตัดนามสกุลเพื่อ PDPA)</label>
+            <input id="add-name" type="text" placeholder="เช่น นายสมชาย" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">รายการยา HAD (12 รายการ) *</label>
+            <select id="add-drug" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">จำนวน (แอมป์) *</label>
+            <input id="add-qty" type="number" step="0.5" min="0.5" value="1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <button type="button" onclick="closeModal('manual-modal')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">ยกเลิก</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold">➕ เพิ่มเข้าคิวติดตาม</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: SUPABASE CONNECTION & PROFILE SETTINGS                       -->
+  <!-- ===================================================================== -->
+  <div id="config-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 no-print">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden fade-in">
+      <div class="bg-navy-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-bold text-base">⚙️ ตั้งค่าการเชื่อมต่อ Supabase &amp; ผู้ใช้งาน</h3>
+        <button onclick="closeModal('config-modal')" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form onsubmit="saveConfig(event)" class="p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Project URL</label>
+          <input id="cfg-url" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Anon Public Key</label>
+          <textarea id="cfg-key" rows="3" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">อีเมลบัญชีกลางใน Supabase (ใช้กับ Password เดียวร่วมกัน)</label>
+          <input id="cfg-team-email" type="email" placeholder="had@bangrakam.local"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อเภสัชกรประจำเครื่อง (ใช้ตอนกดปิดเคส 1 คลิก)</label>
+          <select id="cfg-pharmacist" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+        </div>
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-[11px] text-blue-900 leading-relaxed">
+          💡 <strong>เคล็ดลับสำหรับทีม:</strong> นำค่า Anon Key ไปวางในตัวแปร <code>DEFAULT_SUPABASE_ANON_KEY</code> ด้านบนของโค้ด HTML ครั้งเดียว ทุกคนในฝ่ายฯ จะเปิดลิงก์มาเลือกชื่อแล้วกรอก <strong>Password เดียว</strong> เข้าใช้ได้เลย
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('config-modal')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">ปิด</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold">บันทึกการตั้งค่า</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT                                                -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION (สามารถวางค่า Supabase ของโรงพยาบาลตรงนี้ได้ถาวร)
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = "https://uznkewpjgzbwwghjrknt.supabase.co";
+    const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_PSkQSsiAtwKmkU6LZSKTeg_4s_63g3m";  // ฝัง Publishable Key โปรเจกต์ Bangrakam-had (Singapore) แล้ว
+    const DEFAULT_TEAM_EMAIL = "had@bangrakam.local"; // บัญชีกลาง 1 บัญชีสำหรับใช้ Password เดียวร่วมกันทั้งฝ่ายฯ
+
+    const PHARMACISTS = [
+      "ศริณญา",
+      "อนันต์",
+      "ขนิษฐา",
+      "ญาณภา",
+      "อรุณี",
+      "วิชชุลดา",
+      "สมศักดิ์",
+      "ธนิตตา",
+      "ปภาพร"
+    ];
+
+    const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+    const THAI_MONTHS_FULL = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+    const QUARTER_MONTHS = {
+      Q1: { months: ["ต.ค.", "พ.ย.", "ธ.ค."], label: "ไตรมาส 1 (ต.ค.–ธ.ค.)" },
+      Q2: { months: ["ม.ค.", "ก.พ.", "มี.ค."], label: "ไตรมาส 2 (ม.ค.–มี.ค.)" },
+      Q3: { months: ["เม.ย.", "พ.ค.", "มิ.ย."], label: "ไตรมาส 3 (เม.ย.–มิ.ย.)" },
+      Q4: { months: ["ก.ค.", "ส.ค.", "ก.ย."], label: "ไตรมาส 4 (ก.ค.–ก.ย.)" }
+    };
+    const DEFAULT_NARRATIVES = {
+      process: "ดำเนินงานตามแนวทางปฏิบัติมาตรฐาน (WI-PM-HAD-01) ครอบคลุมตลอด 24 ชม. ทั้งในเวลา (08:30–20:30 น.) และนอกเวลา (20:30–08:30 น.) โดยห้องยาทำ Independent Double-Check และติดสติกเกอร์ HAD ที่แอมป์ยาทุกครั้ง ตัดรอบรับเอกสาร ER และตรวจสอบคำสั่งใช้นอกเวลาจากระบบ IPD Paperless เวลา 08:30–09:30 น. เพื่อให้เภสัชกรขึ้นตรวจใบมอนิเตอร์บนหอผู้ป่วยและทบทวน ER Note พร้อมนำข้อมูลเข้าระบบฐานข้อมูลออนไลน์เชื่อม HOSxP",
+      gap: "แม้การปรับปรุงระบบคิวติดตามและนำเข้าข้อมูลจาก HOSxP ช่วยลดการตกหล่นและเพิ่มความครอบคลุมในการติดตามได้อย่างชัดเจน แต่ยังคงต้องเฝ้าระวังความครบถ้วนของการลงบันทึกพารามิเตอร์เฉพาะในกลุ่มยาที่มีปริมาณการใช้สูง (High-volume) เช่น 50% Magnesium Sulfate, Morphine และ Potassium Chloride",
+      action: "จัดประชุมชี้แจงและซักซ้อมแนวทางปฏิบัติร่วมกันระหว่างฝ่ายเภสัชกรรม พยาบาลหอผู้ป่วยใน (ชาย/หญิง) ห้องคลอด และห้องฉุกเฉิน (ER) พร้อมจัดทำคู่มือฉบับย่อประจำจุดบริการ และสะท้อนผลการติดตาม (Feedback) คืนหน่วยงานเมื่อพบการลงบันทึกไม่ครบถ้วน",
+      cqi: "1) ยกระดับการติดตามสู่ระบบ Web App เชื่อมฐานข้อมูล Supabase รองรับการนำเข้าข้อมูลจาก HOSxP อัตโนมัติ (ตัดรายการซ้ำด้วย hos_guid) และติดตามรายเคสผ่านมือถือบนหอผู้ป่วย\n2) ปรับปรุงแบบฟอร์มใบมอนิเตอร์ให้กระชับตัดหัวข้อที่ไม่ได้ใช้งานออก และทบทวนเวชระเบียนด้วย Trigger Tool (Naloxone / 10% Calcium Gluconate) เพื่อเพิ่มความมั่นใจด้านความปลอดภัยผู้ป่วย\n3) (พิมพ์แผนพัฒนาหรือนวัตกรรมเพิ่มเติมของหน่วยงานได้ที่นี่)",
+      extra: "ขออนุมัติเผยแพร่รายงานผลการดำเนินงานระบบยาความเสี่ยงสูง (HAD) ให้หน่วยงานที่เกี่ยวข้องรับทราบ และนำเข้าพิจารณาในที่ประชุมคณะกรรมการเภสัชกรรมและการบำบัด (PTC) ประจำไตรมาส",
+      sig_maker: "ภญ.ศริณญา ทับสุวรรณ",
+      sig_head: "................................................",
+      sig_director: "................................................",
+      sig_date: ""
+    };
+    const FISCAL_MONTH_ORDER = ["ต.ค.", "พ.ย.", "ธ.ค.", "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย."];
+
+    const DEFAULT_MASTER_DRUGS = [
+      { drug_code: "MGSO4_50", hosxp_icode: "", drug_name: "50% Magnesium Sulfate", had_group_12: "10%, 50% Magnesium Sulfate", strength: "1 g/2 mL", monitoring_checklist: "RR (<12-14/min), DTR (หาย), Urine output (<30 mL/hr), Mg, FHS (LR)", antidote_action: "หยุดยาทันที + 10% Calcium Gluconate IV ช้าๆ", sort_order: 1 },
+      { drug_code: "MGSO4_10", hosxp_icode: "", drug_name: "10% Magnesium Sulfate", had_group_12: "10%, 50% Magnesium Sulfate", strength: "1 g/10 mL", monitoring_checklist: "RR (<12-14/min), DTR (หาย), Urine output (<30 mL/hr), Mg", antidote_action: "หยุดยาทันที + 10% Calcium Gluconate IV ช้าๆ", sort_order: 2 },
+      { drug_code: "MORPHINE", hosxp_icode: "", drug_name: "Morphine", had_group_12: "Morphine", strength: "10 mg/mL", monitoring_checklist: "RR (<10-12/min), O2 Sat, Sedation score, BP, Pain score", antidote_action: "Naloxone 0.4 mg IV/IM", sort_order: 3 },
+      { drug_code: "KCL", hosxp_icode: "", drug_name: "Potassium Chloride (KCl)", had_group_12: "Potassium Chloride (KCl)", strength: "20 mEq/10 mL", monitoring_checklist: "ห้าม IV Push, อัตราหยด ≤10-20 mEq/hr ผ่าน Pump, Serum K, EKG, Phlebitis", antidote_action: "หยุดยาทันที แก้ HyperK+ (Ca gluconate / RI+Glucose)", sort_order: 4 },
+      { drug_code: "NE", hosxp_icode: "", drug_name: "Norepinephrine (NE)", had_group_12: "Norepinephrine (NE)", strength: "4 mg/4 mL", monitoring_checklist: "BP (MAP ≥65), HR, ให้ผ่าน Pump, ตรวจ Extravasation ทุก 1 ชม.", antidote_action: "หยุดยาเปลี่ยนตำแหน่งเข็มทันที ดูแลตามแนวทาง Extravasation", sort_order: 5 },
+      { drug_code: "ADRENALINE", hosxp_icode: "", drug_name: "Adrenaline", had_group_12: "Adrenaline", strength: "1 mg/mL", monitoring_checklist: "BP, HR, EKG (Arrhythmia), แยกขนาด IM vs IV, Extravasation", antidote_action: "หยุดยา/ลดอัตรา ประคองอาการ ดูแล Extravasation", sort_order: 6 },
+      { drug_code: "AMIODARONE", hosxp_icode: "", drug_name: "Amiodarone", had_group_12: "Amiodarone", strength: "150 mg/3 mL", monitoring_checklist: "ผสม 5% D/W เท่านั้น, EKG (QT interval), HR (<60), BP, Phlebitis", antidote_action: "ลดอัตราหรือหยุดยา ประคับประคองสัญญาณชีพ", sort_order: 7 },
+      { drug_code: "NTG", hosxp_icode: "", drug_name: "Nitroglycerine", had_group_12: "Nitroglycerine", strength: "50 mg/10 mL", monitoring_checklist: "BP ทุก 5-15 นาที (SBP <90 ให้หยุดยา), HR, อาการปวดศีรษะ", antidote_action: "หยุดยาทันที จัดท่านอนราบ ให้สารน้ำ", sort_order: 8 },
+      { drug_code: "PETHIDINE", hosxp_icode: "", drug_name: "Pethidine", had_group_12: "Pethidine", strength: "50 mg/mL", monitoring_checklist: "มารดา: RR (<10-12), O2 Sat, Sedation, ชัก | ทารก (LR): FHS/การหายใจแรกเกิด", antidote_action: "Naloxone 0.4 mg IV/IM", sort_order: 9 },
+      { drug_code: "DOPAMINE", hosxp_icode: "", drug_name: "Dopamine", had_group_12: "Dopamine", strength: "250 mg/10 mL", monitoring_checklist: "BP (MAP), HR, Urine output, ตรวจตำแหน่งเข็ม (Extravasation)", antidote_action: "หยุดยาเปลี่ยนตำแหน่งเข็มทันที ดูแล Extravasation", sort_order: 10 },
+      { drug_code: "DIGOXIN", hosxp_icode: "", drug_name: "Digoxin", had_group_12: "Digoxin", strength: "0.5 mg/2 mL", monitoring_checklist: "ฉีด IV ช้าๆ ≥5 นาที, นับ HR เต็ม 1 นาที (<60 หยุด), EKG, Serum K", antidote_action: "หยุดยา แก้ไข Electrolyte ประคับประคองหัวใจ", sort_order: 11 },
+      { drug_code: "NICARDIPINE", hosxp_icode: "", drug_name: "Nicardipine", had_group_12: "Nicardipine", strength: "2 mg/2 mL", monitoring_checklist: "BP ทุก 5-15 นาที, HR, FHS (ครรภ์), เปลี่ยนเส้น IV ทุก 12 ชม.", antidote_action: "หยุดยา/ลดอัตราหยด จัดท่านอนตะแคงซ้าย ให้สารน้ำ", sort_order: 12 },
+      { drug_code: "SK", hosxp_icode: "", drug_name: "Streptokinase (SK)", had_group_12: "Streptokinase (SK)", strength: "1,500,000 IU", monitoring_checklist: "ภาวะเลือดออก (Bleeding), BP, อาการแพ้รุนแรง, EKG", antidote_action: "หยุดยาทันที แก้ไขภาวะเลือดออก / Anaphylaxis", sort_order: 13 }
+    ];
+
+    const DEFAULT_HISTORY = [
+      { fiscal_year: 2567, period_label: "ปีงบ 2567", total_orders: 2274, total_monitored: 573, total_me: 0, total_adr: 0 },
+      { fiscal_year: 2568, period_label: "ปีงบ 2568", total_orders: 1926, total_monitored: 493, total_me: 0, total_adr: 0 },
+      { fiscal_year: 2569, period_label: "ปีงบ 2569", total_orders: 1908, total_monitored: 751, total_me: 0, total_adr: 0 }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let sbClient = null;
+    let isDemoMode = false;
+    let currentUserEmail = "";
+    let currentPharmacist = (localStorage.getItem("had_pharmacist_name") || PHARMACISTS[0]).replace(/^ภญ\.\s*|^ภก\.\s*/, "");
+    if (!PHARMACISTS.includes(currentPharmacist)) currentPharmacist = PHARMACISTS[0];
+    let masterDrugs = [...DEFAULT_MASTER_DRUGS];
+    let yearlyHistory = [...DEFAULT_HISTORY];
+    let transactions = [];
+
+    let activeTab = "queue";
+    let queueUnitFilter = "ALL";
+    let queueStatusFilter = "pending";
+    let activeReportType = "HA_3P";
+    let reportNarratives = { ...DEFAULT_NARRATIVES };
+
+    // Import Staging State
+    let rawImportHeaders = [];
+    let rawImportRows = [];
+    let colMapping = {};
+    let parsedImportReady = [];
+
+    // Chart.js Instances
+    let chartTrendInst = null;
+    let chartUnitInst = null;
+    let chartDrugsInst = null;
+
+    // =========================================================================
+    // 3. UTILITIES
+    // =========================================================================
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(msg, type = "success") {
+      const wrap = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const colors = {
+        success: "bg-emerald-700 text-white",
+        error: "bg-red-700 text-white",
+        info: "bg-navy-900 text-white",
+        warning: "bg-amber-600 text-white"
+      };
+      el.className = `px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium fade-in ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3500);
+    }
+
+    function getTodayISO() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function computeFiscalMeta(isoDate) {
+      const parts = String(isoDate || getTodayISO()).split("-");
+      const y = parseInt(parts[0], 10) || new Date().getFullYear();
+      const m = parseInt(parts[1], 10) || (new Date().getMonth() + 1);
+      const fiscal_year = (m >= 10) ? (y + 544) : (y + 543);
+      const month_th = THAI_MONTHS[m - 1] || "ต.ค.";
+      return { fiscal_year, month_th };
+    }
+
+    function formatThaiDate(isoDate) {
+      if (!isoDate) return "-";
+      const p = String(isoDate).slice(0, 10).split("-");
+      if (p.length !== 3) return isoDate;
+      const y = parseInt(p[0], 10) + 543;
+      const m = THAI_MONTHS[parseInt(p[1], 10) - 1] || p[1];
+      return `${parseInt(p[2], 10)} ${m} ${String(y).slice(-2)}`;
+    }
+
+    function formatThaiDateFull(isoDate) {
+      if (!isoDate) return "-";
+      const p = String(isoDate).slice(0, 10).split("-");
+      if (p.length !== 3) return isoDate;
+      const y = parseInt(p[0], 10) + 543;
+      const m = THAI_MONTHS_FULL[parseInt(p[1], 10) - 1] || p[1];
+      return `${parseInt(p[2], 10)} ${m} ${y}`;
+    }
+
+    function getDrugMeta(drugName) {
+      return masterDrugs.find(d => d.drug_name === drugName) || {
+        drug_name: drugName,
+        monitoring_checklist: "ตรวจ Vital Signs, อัตราการให้ยา, อาการข้างเคียง",
+        antidote_action: "หยุดยา/รายงานแพทย์ทันทีเมื่อพบความผิดปกติ"
+      };
+    }
+
+    function getSupabaseConfig() {
+      const url = localStorage.getItem("had_sb_url") || DEFAULT_SUPABASE_URL;
+      const key = localStorage.getItem("had_sb_key") || DEFAULT_SUPABASE_ANON_KEY;
+      const teamEmail = localStorage.getItem("had_team_email") || DEFAULT_TEAM_EMAIL;
+      return { url: url.trim(), key: key.trim(), teamEmail: teamEmail.trim() };
+    }
+
+    function populatePharmacistSelects() {
+      const opts = PHARMACISTS.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
+      ["login-display-name", "mon-pharmacist", "cfg-pharmacist"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.innerHTML = opts;
+          el.value = PHARMACISTS.includes(currentPharmacist) ? currentPharmacist : PHARMACISTS[0];
+        }
+      });
+
+      const hdrSel = document.getElementById("header-pharmacist-select");
+      if (hdrSel) {
+        hdrSel.innerHTML = PHARMACISTS.map(name => `<option value="${escapeHtml(name)}" class="text-slate-900">👤 ${escapeHtml(name)}</option>`).join("");
+        hdrSel.value = PHARMACISTS.includes(currentPharmacist) ? currentPharmacist : PHARMACISTS[0];
+      }
+
+      const regPh = document.getElementById("reg-pharmacist");
+      if (regPh) {
+        const prev = regPh.value;
+        regPh.innerHTML = `<option value="ALL">เภสัชกรทุกคน (${PHARMACISTS.length} ท่าน)</option>` + opts;
+        if (prev && Array.from(regPh.options).some(o => o.value === prev)) regPh.value = prev;
+      }
+
+      const dl = document.getElementById("pharmacist-datalist");
+      if (dl) {
+        dl.innerHTML = PHARMACISTS.map(name => `<option value="${escapeHtml(name)}"></option>`).join("");
+      }
+    }
+
+    function setActivePharmacist(name) {
+      if (!name) return;
+      currentPharmacist = name;
+      localStorage.setItem("had_pharmacist_name", name);
+      ["login-display-name", "header-pharmacist-select", "cfg-pharmacist"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && Array.from(el.options).some(o => o.value === name)) el.value = name;
+      });
+    }
+
+    function onHeaderPharmacistChange() {
+      const sel = document.getElementById("header-pharmacist-select");
+      if (sel && sel.value) {
+        setActivePharmacist(sel.value);
+        showToast(`สลับผู้ปฏิบัติงานเป็น: ${sel.value}`, "info");
+      }
+    }
+
+    function initSupabaseClient() {
+      const { url, key, teamEmail } = getSupabaseConfig();
+      const hintEl = document.getElementById("login-team-email-hint");
+      if (hintEl) hintEl.textContent = teamEmail;
+      const dot = document.getElementById("config-dot");
+      const lbl = document.getElementById("config-label");
+      if (url && key && window.supabase) {
+        sbClient = window.supabase.createClient(url, key);
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500";
+        lbl.textContent = "เชื่อมต่อ Supabase พร้อมใช้งาน";
+        return true;
+      } else {
+        sbClient = null;
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-500";
+        lbl.textContent = "ยังไม่ได้ตั้งค่า Supabase URL / Key";
+        return false;
+      }
+    }
+
+    // =========================================================================
+    // 4. AUTH & DEMO MODE INITIALIZATION
+    // =========================================================================
+    async function bootstrap() {
+      populatePharmacistSelects();
+      loadNarrativesFromStorage();
+      initDateRangeDefaults();
+      populateDrugSelects();
+      const ready = initSupabaseClient();
+      if (ready) {
+        const { data } = await sbClient.auth.getSession();
+        if (data && data.session) {
+          isDemoMode = false;
+          currentUserEmail = data.session.user.email || "";
+          enterAppUI();
+          await refreshAllData();
+          return;
+        }
+      }
+      document.getElementById("auth-screen").classList.remove("hidden");
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      if (!initSupabaseClient()) {
+        showToast("กรุณาตั้งค่า Supabase Anon Key ก่อนเข้าสู่ระบบ", "warning");
+        openConfigModal();
+        return;
+      }
+      const { teamEmail } = getSupabaseConfig();
+      const password = document.getElementById("login-password").value;
+      const disp = document.getElementById("login-display-name").value;
+      if (disp) setActivePharmacist(disp);
+
+      const btn = document.getElementById("btn-login");
+      btn.disabled = true;
+      btn.textContent = "กำลังตรวจสอบรหัสผ่าน...";
+      const { data, error } = await sbClient.auth.signInWithPassword({ email: teamEmail, password });
+      btn.disabled = false;
+      btn.textContent = "🔐 เข้าสู่ระบบ (Supabase Online)";
+      if (error) {
+        showToast("รหัสผ่านไม่ถูกต้อง หรือยังไม่ได้สร้างบัญชีกลาง " + teamEmail + " บน Supabase", "error");
+        return;
+      }
+      isDemoMode = false;
+      currentUserEmail = data.user.email || "";
+      document.getElementById("login-password").value = "";
+      showToast(`ยินดีต้อนรับ ${currentPharmacist} — เข้าสู่ระบบเรียบร้อยแล้ว`);
+      enterAppUI();
+      await refreshAllData();
+    }
+
+    function enterDemoMode() {
+      const disp = document.getElementById("login-display-name").value;
+      if (disp) setActivePharmacist(disp);
+      isDemoMode = true;
+      masterDrugs = [...DEFAULT_MASTER_DRUGS];
+      yearlyHistory = [...DEFAULT_HISTORY];
+      const savedDemo = localStorage.getItem("had_demo_tx_v5");
+      if (savedDemo) {
+        try { transactions = JSON.parse(savedDemo); } catch (err) { transactions = buildDemoTransactions(); }
+      } else {
+        transactions = buildDemoTransactions();
+        saveDemoStorage();
+      }
+      enterAppUI();
+      refreshAllUI();
+      showToast("เข้าสู่โหมดทดลอง (Demo Mode) — ทดสอบกดปิดเคสและ Import HOSxP ได้ทันที", "info");
+    }
+
+    function saveDemoStorage() {
+      if (isDemoMode) {
+        localStorage.setItem("had_demo_tx_v5", JSON.stringify(transactions));
+      }
+    }
+
+    function buildDemoTransactions() {
+      const today = getTodayISO();
+      const yestDate = new Date(Date.now() - 86400000);
+      const yest = `${yestDate.getFullYear()}-${String(yestDate.getMonth() + 1).padStart(2, "0")}-${String(yestDate.getDate()).padStart(2, "0")}`;
+      const mToday = computeFiscalMeta(today);
+      const mYest = computeFiscalMeta(yest);
+      return [
+        { id: 1001, hos_guid: "DEMO-GUID-001", fiscal_year: mToday.fiscal_year, month_th: mToday.month_th, order_date: today, order_time: "07:45:00", shift_type: "นอกเวลา (20:30-08:30)", service_type: "WARD", unit_name: "ห้องคลอด (LR)", hn: "0045123", patient_name: "นางสมหญิง", bed_no: "LR-2", drug_name: "50% Magnesium Sulfate", qty_amp: 6, monitor_status: "รอติดตาม", monitor_date: null, monitor_method: "", doc_complete: "", has_adr: "ไม่มี ADR", adr_detail: "", has_me: "ไม่มี ME", me_category: "", me_detail: "", er_scan_status: "ไม่เกี่ยวข้อง (IPD)", pharmacist: "", note: "Order นอกเวลา (IPD Paperless)" },
+        { id: 1002, hos_guid: "DEMO-GUID-002", fiscal_year: mToday.fiscal_year, month_th: mToday.month_th, order_date: today, order_time: "02:15:00", shift_type: "นอกเวลา (20:30-08:30)", service_type: "ER", unit_name: "ER", hn: "0059811", patient_name: "นายประเสริฐ", bed_no: "-", drug_name: "Adrenaline", qty_amp: 2, monitor_status: "รอติดตาม", monitor_date: null, monitor_method: "", doc_complete: "", has_adr: "ไม่มี ADR", adr_detail: "", has_me: "ไม่มี ME", me_category: "", me_detail: "", er_scan_status: "รอส่งคืนเวชระเบียน", pharmacist: "", note: "ER แนบสำเนาใบมอนิเตอร์ใส่ตะกร้า" },
+        { id: 1003, hos_guid: "DEMO-GUID-003", fiscal_year: mYest.fiscal_year, month_th: mYest.month_th, order_date: yest, order_time: "15:20:00", shift_type: "ในเวลา (08:30-20:30)", service_type: "WARD", unit_name: "Ward ชาย", hn: "0018294", patient_name: "นายสมศักดิ์", bed_no: "เตียง 7", drug_name: "Potassium Chloride (KCl)", qty_amp: 2, monitor_status: "รอติดตาม", monitor_date: null, monitor_method: "", doc_complete: "", has_adr: "ไม่มี ADR", adr_detail: "", has_me: "ไม่มี ME", me_category: "", me_detail: "", er_scan_status: "ไม่เกี่ยวข้อง (IPD)", pharmacist: "", note: "" },
+        { id: 1004, hos_guid: "DEMO-GUID-004", fiscal_year: mYest.fiscal_year, month_th: mYest.month_th, order_date: yest, order_time: "11:10:00", shift_type: "ในเวลา (08:30-20:30)", service_type: "WARD", unit_name: "Ward หญิง", hn: "0033902", patient_name: "นางมาลี", bed_no: "เตียง 4", drug_name: "Morphine", qty_amp: 2, monitor_status: "ติดตามแล้ว", monitor_date: today, monitor_method: "ตรวจใบมอนิเตอร์ใน IPD Chart", doc_complete: "ครบถ้วน", has_adr: "ไม่มี ADR", adr_detail: "", has_me: "ไม่มี ME", me_category: "", me_detail: "", er_scan_status: "ไม่เกี่ยวข้อง (IPD)", pharmacist: "ศริณญา", note: "RR 18/min ปกติ" },
+        { id: 1005, hos_guid: "DEMO-GUID-005", fiscal_year: mYest.fiscal_year, month_th: mYest.month_th, order_date: yest, order_time: "18:40:00", shift_type: "ในเวลา (08:30-20:30)", service_type: "WARD", unit_name: "Ward ชาย", hn: "0077412", patient_name: "นายวิชัย", bed_no: "เตียง 12", drug_name: "Norepinephrine (NE)", qty_amp: 2, monitor_status: "ติดตามแล้ว", monitor_date: today, monitor_method: "ตรวจใบมอนิเตอร์ใน IPD Chart", doc_complete: "ครบถ้วน", has_adr: "ไม่มี ADR", adr_detail: "", has_me: "ไม่มี ME", me_category: "", me_detail: "", er_scan_status: "ไม่เกี่ยวข้อง (IPD)", pharmacist: "อนันต์", note: "MAP 72 ไม่พบ Extravasation" },
+        { id: 1006, hos_guid: "DEMO-GUID-006", fiscal_year: mYest.fiscal_year, month_th: mYest.month_th, order_date: yest, order_time: "22:05:00", shift_type: "นอกเวลา (20:30-08:30)", service_type: "ER", unit_name: "ER", hn: "0066201", patient_name: "นางสาวนภา", bed_no: "-", drug_name: "Amiodarone", qty_amp: 3, monitor_status: "ติดตามแล้ว", monitor_date: today, monitor_method: "ตรวจใบมอนิเตอร์ ER เทียบ ER Note", doc_complete: "ครบถ้วน", has_adr: "ไม่มี ADR", adr_detail: "", has_me: "ไม่มี ME", me_category: "", me_detail: "", er_scan_status: "ส่งคืนเวชระเบียนแล้ว", pharmacist: "ขนิษฐา", note: "Refer รพ.พุทธชินราช" },
+        { id: 1007, hos_guid: "DEMO-GUID-007", fiscal_year: mYest.fiscal_year, month_th: mYest.month_th, order_date: yest, order_time: "14:00:00", shift_type: "ในเวลา (08:30-20:30)", service_type: "WARD", unit_name: "Ward หญิง", hn: "0029104", patient_name: "นางประนอม", bed_no: "เตียง 9", drug_name: "50% Magnesium Sulfate", qty_amp: 4, monitor_status: "ติดตามแล้ว", monitor_date: today, monitor_method: "ตรวจใบมอนิเตอร์ใน IPD Chart", doc_complete: "กรอกไม่ครบ", has_adr: "ไม่มี ADR", adr_detail: "", has_me: "ไม่มี ME", me_category: "", me_detail: "", er_scan_status: "ไม่เกี่ยวข้อง (IPD)", pharmacist: "ญาณภา", note: "ลืมลงค่า DTR รอบดึก — แจ้ง Feedback พยาบาลเจ้าของไข้แล้ว" },
+        { id: 1008, hos_guid: "DEMO-GUID-008", fiscal_year: mYest.fiscal_year, month_th: mYest.month_th, order_date: yest, order_time: "16:30:00", shift_type: "ในเวลา (08:30-20:30)", service_type: "ER", unit_name: "ER", hn: "0041209", patient_name: "นายบุญส่ง", bed_no: "-", drug_name: "Nitroglycerine", qty_amp: 1, monitor_status: "ติดตามแล้ว", monitor_date: today, monitor_method: "ตรวจใบมอนิเตอร์ ER เทียบ ER Note", doc_complete: "ครบถ้วน", has_adr: "ไม่มี ADR", adr_detail: "", has_me: "มี ME", me_category: "B", me_detail: "ตัวอย่าง Near-Miss (Cat B): คีย์ Rate ผิดในระบบแต่เภสัชกรทวนสอบดักจับได้ก่อนจ่ายยา (ไม่ถึงผู้ป่วย)", er_scan_status: "รอส่งคืนเวชระเบียน", pharmacist: "อรุณี", note: "แจ้งประสานแพทย์แก้ไข Order เรียบร้อย" }
+      ];
+    }
+
+    function enterAppUI() {
+      document.getElementById("auth-screen").classList.add("hidden");
+      document.getElementById("app-shell").classList.remove("hidden");
+      const badge = document.getElementById("mode-badge");
+      if (isDemoMode) {
+        badge.textContent = "โหมดทดลอง (Demo)";
+        badge.className = "px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-200 font-medium";
+      } else {
+        badge.textContent = "Supabase Online";
+        badge.className = "px-1.5 py-0.5 rounded bg-emerald-400/25 text-emerald-200 font-medium";
+      }
+      setActivePharmacist(currentPharmacist);
+      switchTab("queue");
+    }
+
+    async function handleLogout() {
+      if (!isDemoMode && sbClient) {
+        await sbClient.auth.signOut();
+      }
+      isDemoMode = false;
+      document.getElementById("app-shell").classList.add("hidden");
+      document.getElementById("auth-screen").classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // 5. DATA LOADING (SUPABASE OR DEMO)
+    // =========================================================================
+    async function refreshAllData() {
+      if (isDemoMode) {
+        refreshAllUI();
+        showToast("อัปเดตหน้าจอแล้ว (โหมดทดลอง)", "info");
+        return;
+      }
+      if (!sbClient) return;
+      try {
+        const [mRes, hRes, tRes] = await Promise.all([
+          sbClient.from("had_master_drugs").select("*").order("sort_order", { ascending: true }),
+          sbClient.from("had_yearly_history").select("*").order("fiscal_year", { ascending: true }),
+          sbClient.from("had_transactions").select("*").order("order_date", { ascending: false }).order("id", { ascending: false }).limit(5000)
+        ]);
+        if (mRes.error) throw mRes.error;
+        if (hRes.error) throw hRes.error;
+        if (tRes.error) throw tRes.error;
+        if (mRes.data && mRes.data.length > 0) masterDrugs = mRes.data;
+        if (hRes.data && hRes.data.length > 0) yearlyHistory = hRes.data;
+        transactions = tRes.data || [];
+        populateDrugSelects();
+        refreshAllUI();
+        showToast(`ซิงก์ข้อมูลสำเร็จ (${transactions.length.toLocaleString()} รายการ)`);
+      } catch (err) {
+        console.error(err);
+        showToast("โหลดข้อมูลไม่สำเร็จ: " + err.message, "error");
+      }
+    }
+
+    function populateDrugSelects() {
+      const addSel = document.getElementById("add-drug");
+      const regSel = document.getElementById("reg-drug");
+      addSel.innerHTML = masterDrugs.map(d => `<option value="${escapeHtml(d.drug_name)}">${escapeHtml(d.drug_name)} (${escapeHtml(d.strength || "")})</option>`).join("");
+      regSel.innerHTML = `<option value="ALL">ยา HAD ทั้งหมด (12 รายการ)</option>` +
+        masterDrugs.map(d => `<option value="${escapeHtml(d.drug_name)}">${escapeHtml(d.drug_name)}</option>`).join("");
+    }
+
+    function populateYearFilters() {
+      const yearsSet = new Set();
+      const currentFy = computeFiscalMeta(getTodayISO()).fiscal_year;
+      yearsSet.add(currentFy);
+      transactions.forEach(t => { if (t.fiscal_year) yearsSet.add(Number(t.fiscal_year)); });
+      const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
+
+      const dashFy = document.getElementById("dash-fy");
+      const prevDash = dashFy.value;
+      dashFy.innerHTML = sortedYears.map(y => `<option value="${y}">ปีงบประมาณ ${y}</option>`).join("") +
+        `<option value="ALL">รวมทุกปีในระบบ</option>`;
+      if (prevDash && Array.from(dashFy.options).some(o => o.value === prevDash)) {
+        dashFy.value = prevDash;
+      }
+
+      const regFy = document.getElementById("reg-fy");
+      const prevReg = regFy.value;
+      regFy.innerHTML = `<option value="ALL">ทุกปีงบประมาณ</option>` +
+        sortedYears.map(y => `<option value="${y}">ปีงบ ${y}</option>`).join("");
+      if (prevReg && Array.from(regFy.options).some(o => o.value === prevReg)) {
+        regFy.value = prevReg;
+      }
+
+      const rptFy = document.getElementById("rpt-fy");
+      const prevRpt = rptFy.value;
+      rptFy.innerHTML = sortedYears.map(y => `<option value="${y}">ปีงบประมาณ ${y}</option>`).join("") +
+        `<option value="ALL">รวมทุกปีในระบบ</option>`;
+      if (prevRpt && Array.from(rptFy.options).some(o => o.value === prevRpt)) {
+        rptFy.value = prevRpt;
+      }
+    }
+
+    function getAllKnownUnits() {
+      const unitSet = new Set();
+      transactions.forEach(t => {
+        const u = String(t.unit_name || "").trim();
+        if (u) unitSet.add(u);
+      });
+      return Array.from(unitSet).sort((a, b) => a.localeCompare(b, "th"));
+    }
+
+    function populateUnitOptions() {
+      const knownUnits = getAllKnownUnits();
+      const dl = document.getElementById("unit-datalist");
+      const fallbackUnits = knownUnits.length ? knownUnits : ["ตึกผู้ป่วยในชาย", "ตึกผู้ป่วยในหญิง", "ห้องคลอด (LR)", "ER"];
+      dl.innerHTML = fallbackUnits.map(u => `<option value="${escapeHtml(u)}"></option>`).join("");
+
+      const regUnit = document.getElementById("reg-unit");
+      const prev = regUnit.value;
+      regUnit.innerHTML = `<option value="ALL">ทุกแผนก (${knownUnits.length} แผนก)</option>` +
+        knownUnits.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join("");
+      if (prev && Array.from(regUnit.options).some(o => o.value === prev)) {
+        regUnit.value = prev;
+      }
+    }
+
+    function autoSyncAddServiceType() {
+      const val = (document.getElementById("add-unit").value || "").trim();
+      if (!val) return;
+      const inferred = inferServiceType(val, "");
+      document.getElementById("add-service-type").value = inferred;
+    }
+
+    function refreshAllUI() {
+      populateYearFilters();
+      populateUnitOptions();
+      renderQueue();
+      renderRegistry();
+      if (activeTab === "dashboard") renderDashboard();
+      if (activeTab === "reports") renderPrintableReport();
+    }
+
+    // =========================================================================
+    // 6. NAVIGATION
+    // =========================================================================
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab-panel").forEach(el => el.classList.add("hidden"));
+      document.getElementById("tab-" + tab).classList.remove("hidden");
+
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        const isActive = btn.dataset.tab === tab;
+        btn.className = isActive
+          ? "nav-btn px-3.5 py-1.5 rounded-lg text-sm font-bold bg-white text-navy-900 shadow-sm transition"
+          : "nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium text-blue-100 hover:bg-white/10 transition";
+      });
+
+      document.querySelectorAll(".mob-nav-btn").forEach(btn => {
+        const isActive = btn.dataset.tab === tab;
+        btn.className = isActive
+          ? "mob-nav-btn py-2 flex flex-col items-center text-[11px] font-bold text-navy-900 bg-blue-50/80 border-t-2 border-navy-900"
+          : "mob-nav-btn py-2 flex flex-col items-center text-[11px] font-medium text-slate-500";
+      });
+
+      if (tab === "queue") renderQueue();
+      if (tab === "registry") renderRegistry();
+      if (tab === "dashboard") renderDashboard();
+      if (tab === "reports") renderPrintableReport();
+    }
+
+    // =========================================================================
+    // 7. TAB 1: MOBILE QUEUE RENDERING & 1-CLICK ACTIONS
+    // =========================================================================
+    function setQueueStatusFilter(st) {
+      queueStatusFilter = st;
+      renderQueue();
+    }
+
+    function setQueueUnitFilter(u) {
+      queueUnitFilter = u;
+      renderQueue();
+    }
+
+    function renderQueue() {
+      // Update status button styles
+      document.querySelectorAll(".qstat-btn").forEach(btn => {
+        const active = btn.dataset.qstat === queueStatusFilter;
+        btn.className = active
+          ? "qstat-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-navy-900 shadow-sm transition"
+          : "qstat-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-700 transition";
+      });
+
+      // Filter by status first for chip counts
+      const byStatus = transactions.filter(t => {
+        if (queueStatusFilter === "pending") return t.monitor_status !== "ติดตามแล้ว";
+        if (queueStatusFilter === "done") return t.monitor_status === "ติดตามแล้ว";
+        return true;
+      });
+
+      // สร้างปุ่มกรองแผนกอัตโนมัติตามชื่อแผนกจริงในข้อมูลที่นำเข้า (เรียงแผนกที่มีคิวมากขึ้นก่อน)
+      const unitCounts = {};
+      transactions.forEach(t => {
+        const u = String(t.unit_name || "").trim();
+        if (u && unitCounts[u] === undefined) unitCounts[u] = 0;
+      });
+      byStatus.forEach(t => {
+        const u = String(t.unit_name || "").trim();
+        if (u) unitCounts[u] = (unitCounts[u] || 0) + 1;
+      });
+      const dynamicUnits = Object.keys(unitCounts).sort((a, b) => (unitCounts[b] - unitCounts[a]) || a.localeCompare(b, "th"));
+      const units = ["ALL", ...dynamicUnits];
+      if (queueUnitFilter !== "ALL" && !units.includes(queueUnitFilter)) {
+        queueUnitFilter = "ALL";
+      }
+
+      const chipsEl = document.getElementById("unit-chips");
+      chipsEl.innerHTML = units.map(u => {
+        const cnt = u === "ALL" ? byStatus.length : byStatus.filter(t => t.unit_name === u).length;
+        const active = queueUnitFilter === u;
+        const label = u === "ALL" ? "ทั้งหมด" : u;
+        return `<button onclick="setQueueUnitFilter('${escapeHtml(u)}')" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1.5 ${
+          active ? "bg-navy-900 text-white border-navy-900" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+        }"><span>${escapeHtml(label)}</span><span class="px-1.5 py-0.2 rounded-full text-[10px] ${active ? "bg-white/25 text-white" : "bg-slate-100 text-slate-600"}">${cnt}</span></button>`;
+      }).join("");
+
+      const q = (document.getElementById("queue-search").value || "").trim().toLowerCase();
+      const filtered = byStatus.filter(t => {
+        if (queueUnitFilter !== "ALL" && t.unit_name !== queueUnitFilter) return false;
+        if (q) {
+          const hay = `${t.hn} ${t.patient_name || ""} ${t.bed_no || ""} ${t.drug_name} ${t.unit_name || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const listEl = document.getElementById("queue-list");
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center">
+            <div class="text-4xl mb-2">✨</div>
+            <div class="font-bold text-slate-700">ไม่มีรายการในคิวนี้</div>
+            <div class="text-xs text-slate-400 mt-1">ลองเปลี่ยนตัวกรองสถานะ หรือนำเข้าข้อมูลใหม่จากแท็บ "นำเข้าจาก HOSxP"</div>
+          </div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(t => {
+        const meta = getDrugMeta(t.drug_name);
+        const isDone = t.monitor_status === "ติดตามแล้ว";
+        const isCont = t.monitor_status === "ใช้ยาต่อเนื่อง";
+        const isOff = (t.shift_type || "").includes("นอกเวลา");
+        const isEr = t.service_type !== "WARD" || (t.unit_name || "").toUpperCase().includes("ER");
+        const hasIssue = t.has_adr === "มี ADR" || t.has_me === "มี ME" || t.doc_complete === "กรอกไม่ครบ";
+
+        const borderTop = hasIssue ? "border-t-red-600" : (isDone ? "border-t-emerald-600" : "border-t-amber-500");
+        const statPill = isDone
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">✅ ติดตามแล้ว</span>`
+          : (isCont
+            ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800">🔄 ใช้ยาต่อเนื่อง</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">⏳ รอติดตาม</span>`);
+
+        const erScanBadge = isEr
+          ? (t.er_scan_status === "ส่งคืนเวชระเบียนแล้ว"
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-100 text-teal-800">📄 สแกน OPD แล้ว</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-orange-100 text-orange-800">📄 รอส่งคืนเวชระเบียน</span>`)
+          : "";
+
+        return `
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 border-t-4 ${borderTop} p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-2.5">
+              <!-- Top row: Unit + Bed & Status -->
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-navy-900 text-white">${escapeHtml(t.unit_name || t.service_type)}</span>
+                  ${t.bed_no && t.bed_no !== "-" ? `<span class="px-2 py-0.5 rounded-lg text-xs font-bold bg-blue-100 text-blue-900">${escapeHtml(t.bed_no)}</span>` : ""}
+                  <span class="px-2 py-0.5 rounded-lg text-[10px] font-semibold ${isOff ? "bg-rose-100 text-rose-800" : "bg-slate-100 text-slate-600"}">${isOff ? "นอกเวลา" : "ในเวลา"}</span>
+                </div>
+                ${statPill}
+              </div>
+
+              <!-- Patient Info -->
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="text-sm font-bold text-slate-900">
+                  HN ${escapeHtml(t.hn)} ${t.patient_name ? `<span class="font-semibold text-slate-700">• ${escapeHtml(t.patient_name)}</span>` : ""}
+                </div>
+                <div class="text-[11px] text-slate-500 shrink-0">${formatThaiDate(t.order_date)}</div>
+              </div>
+
+              <!-- Drug Name Highlight -->
+              <div class="flex items-center justify-between bg-rose-50/80 border border-rose-200 rounded-xl px-3 py-2">
+                <div class="font-bold text-sm text-rose-900">💉 ${escapeHtml(t.drug_name)}</div>
+                <div class="text-xs font-bold px-2 py-0.5 rounded-md bg-white text-rose-800 border border-rose-200">${escapeHtml(t.qty_amp)} แอมป์</div>
+              </div>
+
+              <!-- Clinical Reminder Strip -->
+              <div class="text-[11.5px] leading-relaxed text-slate-600 bg-slate-50 rounded-xl p-2.5 border border-slate-100 space-y-0.5">
+                <div><span class="font-semibold text-navy-900">🔍 เฝ้าระวัง:</span> ${escapeHtml(meta.monitoring_checklist)}</div>
+                <div><span class="font-semibold text-emerald-800">🛡️ แก้ไข/Antidote:</span> ${escapeHtml(meta.antidote_action)}</div>
+              </div>
+
+              <!-- Completed / Issue Metadata -->
+              ${(isDone || hasIssue || erScanBadge || t.note) ? `
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  ${t.has_adr === "มี ADR" ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">⚠️ พบ ADR</span>` : ""}
+                  ${t.has_me === "มี ME" ? `<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-900 font-bold">🚨 พบ ME (${escapeHtml(t.me_category || "-")})</span>` : ""}
+                  ${t.doc_complete === "กรอกไม่ครบ" ? `<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-900 font-semibold">ใบมอนิเตอร์ไม่ครบ</span>` : ""}
+                  ${erScanBadge}
+                  ${t.pharmacist ? `<span class="text-slate-500">ผู้ตรวจ: ${escapeHtml(t.pharmacist)} (${formatThaiDate(t.monitor_date)})</span>` : ""}
+                  ${t.note ? `<div class="w-full text-slate-500 italic">📝 ${escapeHtml(t.note)}</div>` : ""}
+                </div>
+              ` : ""}
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+              ${!isDone ? `
+                <button onclick="quickCompleteCase(${t.id})"
+                  class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                  ✅ ติดตามแล้ว (ปกติ)
+                </button>
+                <button onclick="openMonitorModal(${t.id})"
+                  class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 text-xs font-bold transition">
+                  📝 รายละเอียด / ADR
+                </button>
+              ` : `
+                ${isEr && t.er_scan_status !== "ส่งคืนเวชระเบียนแล้ว" ? `
+                  <button onclick="markErScanned(${t.id})"
+                    class="flex-1 py-2 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition">
+                    📄 ส่งคืนเวชระเบียนแล้ว
+                  </button>
+                ` : ""}
+                <button onclick="openMonitorModal(${t.id})"
+                  class="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+                  ✏️ แก้ไขผลติดตาม
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function quickCompleteCase(id) {
+      const rec = transactions.find(t => t.id === id);
+      if (!rec) return;
+      const isEr = rec.service_type !== "WARD" || (rec.unit_name || "").toUpperCase().includes("ER");
+      const updates = {
+        monitor_status: "ติดตามแล้ว",
+        monitor_date: getTodayISO(),
+        monitor_method: isEr ? "ตรวจใบมอนิเตอร์ ER เทียบ ER Note" : "ตรวจใบมอนิเตอร์ใน IPD Chart",
+        doc_complete: "ครบถ้วน",
+        has_adr: "ไม่มี ADR",
+        has_me: "ไม่มี ME",
+        er_scan_status: isEr ? (rec.er_scan_status === "ส่งคืนเวชระเบียนแล้ว" ? "ส่งคืนเวชระเบียนแล้ว" : "รอส่งคืนเวชระเบียน") : "ไม่เกี่ยวข้อง (IPD)",
+        pharmacist: currentPharmacist
+      };
+      await updateTransaction(id, updates, `ปิดเคส HN ${rec.hn} (${rec.drug_name}) เรียบร้อยแล้ว`);
+    }
+
+    async function markErScanned(id) {
+      await updateTransaction(id, { er_scan_status: "ส่งคืนเวชระเบียนแล้ว" }, "บันทึกส่งคืนใบมอนิเตอร์ให้เวชระเบียนแล้ว");
+    }
+
+    async function updateTransaction(id, updates, successMsg) {
+      if (isDemoMode) {
+        const idx = transactions.findIndex(t => t.id === id);
+        if (idx !== -1) {
+          transactions[idx] = { ...transactions[idx], ...updates };
+          saveDemoStorage();
+          refreshAllUI();
+          showToast(successMsg);
+        }
+        return;
+      }
+      try {
+        const { data, error } = await sbClient
+          .from("had_transactions")
+          .update(updates)
+          .eq("id", id)
+          .select()
+          .single();
+        if (error) throw error;
+        const idx = transactions.findIndex(t => t.id === id);
+        if (idx !== -1) transactions[idx] = data;
+        refreshAllUI();
+        showToast(successMsg);
+      } catch (err) {
+        showToast("บันทึกไม่สำเร็จ: " + err.message, "error");
+      }
+    }
+
+    // =========================================================================
+    // 8. MONITOR MODAL & MANUAL ENTRY MODAL
+    // =========================================================================
+    function openMonitorModal(id) {
+      const rec = transactions.find(t => t.id === id);
+      if (!rec) return;
+      const meta = getDrugMeta(rec.drug_name);
+      const isEr = rec.service_type !== "WARD" || (rec.unit_name || "").toUpperCase().includes("ER");
+
+      document.getElementById("mon-id").value = rec.id;
+      document.getElementById("mon-patient-banner").textContent =
+        `HN ${rec.hn} ${rec.patient_name || ""} • ${rec.unit_name || ""} ${rec.bed_no && rec.bed_no !== "-" ? "(" + rec.bed_no + ")" : ""}`;
+      document.getElementById("mon-drug-title").textContent = `💉 ${rec.drug_name} (${rec.qty_amp} แอมป์) — สั่งใช้ ${formatThaiDate(rec.order_date)}`;
+      document.getElementById("mon-checklist").textContent = meta.monitoring_checklist;
+      document.getElementById("mon-antidote").textContent = meta.antidote_action;
+
+      document.getElementById("mon-status").value = rec.monitor_status === "รอติดตาม" ? "ติดตามแล้ว" : rec.monitor_status;
+      document.getElementById("mon-date").value = rec.monitor_date || getTodayISO();
+      document.getElementById("mon-method").value = rec.monitor_method || (isEr ? "ตรวจใบมอนิเตอร์ ER เทียบ ER Note" : "ตรวจใบมอนิเตอร์ใน IPD Chart");
+      document.getElementById("mon-doc").value = rec.doc_complete || "ครบถ้วน";
+
+      document.querySelector(`input[name="mon-adr"][value="${rec.has_adr === "มี ADR" ? "มี ADR" : "ไม่มี ADR"}"]`).checked = true;
+      document.getElementById("mon-adr-detail").value = rec.adr_detail || "";
+
+      document.querySelector(`input[name="mon-me"][value="${rec.has_me === "มี ME" ? "มี ME" : "ไม่มี ME"}"]`).checked = true;
+      document.getElementById("mon-me-cat").value = rec.me_category || "";
+      document.getElementById("mon-me-detail").value = rec.me_detail || "";
+
+      const erWrap = document.getElementById("mon-er-scan-wrap");
+      if (isEr) {
+        erWrap.classList.remove("hidden");
+        document.getElementById("mon-er-scan").value = rec.er_scan_status && rec.er_scan_status !== "ไม่เกี่ยวข้อง (IPD)" ? rec.er_scan_status : "รอส่งคืนเวชระเบียน";
+      } else {
+        erWrap.classList.add("hidden");
+        document.getElementById("mon-er-scan").value = "ไม่เกี่ยวข้อง (IPD)";
+      }
+
+      const monPhSel = document.getElementById("mon-pharmacist");
+      const targetPh = rec.pharmacist || currentPharmacist;
+      // Rebuild options cleanly from PHARMACISTS (+ keep legacy name if record has one outside the 9 names)
+      const phOpts = [...PHARMACISTS];
+      if (targetPh && !phOpts.includes(targetPh)) phOpts.push(targetPh);
+      monPhSel.innerHTML = phOpts.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      monPhSel.value = targetPh || PHARMACISTS[0];
+      document.getElementById("mon-note").value = rec.note || "";
+
+      toggleAdrMeFields();
+      document.getElementById("monitor-modal").classList.remove("hidden");
+    }
+
+    function toggleAdrMeFields() {
+      const adrVal = document.querySelector('input[name="mon-adr"]:checked').value;
+      const meVal = document.querySelector('input[name="mon-me"]:checked').value;
+      document.getElementById("mon-adr-detail-wrap").classList.toggle("hidden", adrVal !== "มี ADR");
+      document.getElementById("mon-me-detail-wrap").classList.toggle("hidden", meVal !== "มี ME");
+    }
+
+    async function saveMonitorForm(e) {
+      e.preventDefault();
+      const id = Number(document.getElementById("mon-id").value);
+      const adrVal = document.querySelector('input[name="mon-adr"]:checked').value;
+      const meVal = document.querySelector('input[name="mon-me"]:checked').value;
+      const pharm = document.getElementById("mon-pharmacist").value || currentPharmacist;
+      if (PHARMACISTS.includes(pharm)) setActivePharmacist(pharm);
+
+      const updates = {
+        monitor_status: document.getElementById("mon-status").value,
+        monitor_date: document.getElementById("mon-date").value || getTodayISO(),
+        monitor_method: document.getElementById("mon-method").value,
+        doc_complete: document.getElementById("mon-doc").value,
+        has_adr: adrVal,
+        adr_detail: adrVal === "มี ADR" ? document.getElementById("mon-adr-detail").value.trim() : "",
+        has_me: meVal,
+        me_category: meVal === "มี ME" ? document.getElementById("mon-me-cat").value : "",
+        me_detail: meVal === "มี ME" ? document.getElementById("mon-me-detail").value.trim() : "",
+        er_scan_status: document.getElementById("mon-er-scan").value,
+        pharmacist: pharm,
+        note: document.getElementById("mon-note").value.trim()
+      };
+      closeModal("monitor-modal");
+      await updateTransaction(id, updates, "บันทึกผลการติดตามเรียบร้อยแล้ว");
+    }
+
+    function openManualModal() {
+      document.getElementById("add-date").value = getTodayISO();
+      const hr = new Date().getHours();
+      document.getElementById("add-shift").value = (hr >= 8 && hr < 20) ? "ในเวลา (08:30-20:30)" : "นอกเวลา (20:30-08:30)";
+      document.getElementById("add-unit").value = (queueUnitFilter !== "ALL") ? queueUnitFilter : "";
+      autoSyncAddServiceType();
+      document.getElementById("add-hn").value = "";
+      document.getElementById("add-name").value = "";
+      document.getElementById("add-bed").value = "";
+      document.getElementById("add-qty").value = "1";
+      document.getElementById("manual-modal").classList.remove("hidden");
+    }
+
+    async function saveManualCase(e) {
+      e.preventDefault();
+      const orderDate = document.getElementById("add-date").value;
+      const unit = document.getElementById("add-unit").value.trim() || "ไม่ระบุแผนก";
+      const serviceType = document.getElementById("add-service-type").value || inferServiceType(unit, "");
+      const { fiscal_year, month_th } = computeFiscalMeta(orderDate);
+
+      const newRow = {
+        hos_guid: `MANUAL-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fiscal_year,
+        month_th,
+        order_date: orderDate,
+        order_time: new Date().toTimeString().slice(0, 8),
+        shift_type: document.getElementById("add-shift").value,
+        service_type: serviceType,
+        unit_name: unit,
+        hn: document.getElementById("add-hn").value.trim(),
+        patient_name: maskSurnameText(document.getElementById("add-name").value.trim()),
+        bed_no: document.getElementById("add-bed").value.trim() || "-",
+        drug_name: document.getElementById("add-drug").value,
+        qty_amp: parseFloat(document.getElementById("add-qty").value) || 1,
+        monitor_status: "รอติดตาม",
+        has_adr: "ไม่มี ADR",
+        has_me: "ไม่มี ME",
+        er_scan_status: serviceType !== "WARD" ? "รอส่งคืนเวชระเบียน" : "ไม่เกี่ยวข้อง (IPD)"
+      };
+
+      closeModal("manual-modal");
+      if (isDemoMode) {
+        newRow.id = Date.now();
+        transactions.unshift(newRow);
+        saveDemoStorage();
+        refreshAllUI();
+        showToast("เพิ่มรายการเข้าคิวติดตามแล้ว");
+        return;
+      }
+      try {
+        const { data, error } = await sbClient.from("had_transactions").insert([newRow]).select().single();
+        if (error) throw error;
+        transactions.unshift(data);
+        refreshAllUI();
+        showToast("เพิ่มรายการลงฐานข้อมูลเรียบร้อยแล้ว");
+      } catch (err) {
+        showToast("เพิ่มรายการไม่สำเร็จ: " + err.message, "error");
+      }
+    }
+
+    async function deleteCase(id) {
+      if (!confirm("ยืนยันลบรายการนี้ใช่หรือไม่?")) return;
+      if (isDemoMode) {
+        transactions = transactions.filter(t => t.id !== id);
+        saveDemoStorage();
+        refreshAllUI();
+        showToast("ลบรายการเรียบร้อยแล้ว", "info");
+        return;
+      }
+      try {
+        const { error } = await sbClient.from("had_transactions").delete().eq("id", id);
+        if (error) throw error;
+        transactions = transactions.filter(t => t.id !== id);
+        refreshAllUI();
+        showToast("ลบรายการเรียบร้อยแล้ว", "info");
+      } catch (err) {
+        showToast("ลบไม่สำเร็จ: " + err.message, "error");
+      }
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function openConfigModal() {
+      const { url, key, teamEmail } = getSupabaseConfig();
+      document.getElementById("cfg-url").value = url;
+      document.getElementById("cfg-key").value = key;
+      document.getElementById("cfg-team-email").value = teamEmail;
+      document.getElementById("cfg-pharmacist").value = PHARMACISTS.includes(currentPharmacist) ? currentPharmacist : PHARMACISTS[0];
+      document.getElementById("config-modal").classList.remove("hidden");
+    }
+
+    function saveConfig(e) {
+      e.preventDefault();
+      const url = document.getElementById("cfg-url").value.trim();
+      const key = document.getElementById("cfg-key").value.trim();
+      const teamEmail = document.getElementById("cfg-team-email").value.trim();
+      const pharm = document.getElementById("cfg-pharmacist").value;
+      if (url) localStorage.setItem("had_sb_url", url);
+      else localStorage.removeItem("had_sb_url");
+      if (key) localStorage.setItem("had_sb_key", key);
+      else localStorage.removeItem("had_sb_key");
+      if (teamEmail) localStorage.setItem("had_team_email", teamEmail);
+      else localStorage.removeItem("had_team_email");
+      if (pharm) setActivePharmacist(pharm);
+      initSupabaseClient();
+      closeModal("config-modal");
+      showToast("บันทึกการตั้งค่าเรียบร้อยแล้ว");
+    }
+
+    // =========================================================================
+    // 9. TAB 2: HOSxP EXCEL / CSV DRAG & DROP IMPORT ENGINE
+    // =========================================================================
+    const dropZone = document.getElementById("drop-zone");
+    ["dragenter", "dragover"].forEach(evt => {
+      dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.add("drop-active"); });
+    });
+    ["dragleave", "drop"].forEach(evt => {
+      dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.remove("drop-active"); });
+    });
+    dropZone.addEventListener("drop", e => {
+      const file = e.dataTransfer.files[0];
+      if (file) processUploadedFile(file);
+    });
+
+    function handleFileSelect(e) {
+      const file = e.target.files[0];
+      if (file) processUploadedFile(file);
+      e.target.value = "";
+    }
+
+    function processUploadedFile(file) {
+      const reader = new FileReader();
+      reader.onload = function (evt) {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const workbook = XLSX.read(data, { type: "array", cellDates: true });
+          const sheetName = workbook.SheetNames[0];
+          const ws = workbook.Sheets[sheetName];
+          const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
+          if (!json || json.length === 0) {
+            showToast("ไม่พบข้อมูลในไฟล์ที่อัปโหลด", "error");
+            return;
+          }
+          rawImportHeaders = Object.keys(json[0]);
+          rawImportRows = json;
+          document.getElementById("import-file-badge").textContent = `ไฟล์: ${file.name} (${json.length} แถว)`;
+          autoDetectColumns(rawImportHeaders);
+          renderColumnMapper();
+          reprocessImportedRows();
+          document.getElementById("import-mapping-panel").classList.remove("hidden");
+        } catch (err) {
+          console.error(err);
+          showToast("ไม่สามารถอ่านไฟล์ได้: " + err.message, "error");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    const MAP_FIELDS = [
+      { key: "hos_guid", label: "hos_guid (กันซ้ำ)", hints: ["hos_guid", "guid", "rx_id", "id"] },
+      { key: "order_date", label: "วันที่สั่งใช้ยา *", hints: ["order_date", "rxdate", "vstdate", "date", "วันที่"] },
+      { key: "order_time", label: "เวลาสั่งใช้", hints: ["order_time", "rxtime", "time", "เวลา"] },
+      { key: "service_type", label: "ประเภท (WARD/ER/AN)", hints: ["service_type", "an", "type", "ประเภท"] },
+      { key: "unit_name", label: "แผนก / ตึก (ตามไฟล์นำเข้า)", hints: ["unit_name", "ward_name", "wardname", "department", "dep_name", "ward", "spclty", "แผนก", "หน่วยงาน", "จุดบริการ", "หอผู้ป่วย", "ตึก", "ห้องตรวจ", "คลินิก"] },
+      { key: "hn", label: "HN *", hints: ["hn", "รหัสผู้ป่วย"] },
+      { key: "patient_name", label: "ชื่อผู้ป่วย", hints: ["patient_name", "ptname", "fname", "ชื่อ"] },
+      { key: "bed_no", label: "เลขเตียง", hints: ["bed_no", "bedno", "bed", "เตียง"] },
+      { key: "drug_name", label: "ชื่อยา (HOSxP) *", hints: ["drug_name", "hosxp_drug_name", "name", "dname", "ชื่อยา", "รายการยา"] },
+      { key: "qty_amp", label: "จำนวน (แอมป์)", hints: ["qty_amp", "qty", "จำนวน", "แอมป์"] }
+    ];
+
+    function autoDetectColumns(headers) {
+      colMapping = {};
+      const lowerHeaders = headers.map(h => ({ orig: h, low: String(h).trim().toLowerCase() }));
+      MAP_FIELDS.forEach(f => {
+        let found = "";
+        for (const hint of f.hints) {
+          const exact = lowerHeaders.find(h => h.low === hint);
+          if (exact) { found = exact.orig; break; }
+        }
+        if (!found) {
+          for (const hint of f.hints) {
+            const partial = lowerHeaders.find(h => h.low.includes(hint));
+            if (partial) { found = partial.orig; break; }
+          }
+        }
+        colMapping[f.key] = found;
+      });
+    }
+
+    function renderColumnMapper() {
+      const grid = document.getElementById("column-mapper-grid");
+      grid.innerHTML = MAP_FIELDS.map(f => {
+        const opts = `<option value="">-- ไม่ระบุ --</option>` +
+          rawImportHeaders.map(h => `<option value="${escapeHtml(h)}" ${colMapping[f.key] === h ? "selected" : ""}>${escapeHtml(h)}</option>`).join("");
+        return `
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">${f.label}</label>
+            <select onchange="colMapping['${f.key}']=this.value; reprocessImportedRows();"
+              class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">${opts}</select>
+          </div>`;
+      }).join("");
+    }
+
+    function normalizeDrugName(rawText) {
+      if (!rawText) return null;
+      const s = String(rawText).toLowerCase().trim();
+      // Exclude oral forms that are not injectable HAD
+      if (s.includes("syrup") || s.includes("elixir") || s.includes("tab") || s.includes("cap")) return null;
+
+      // Check exact match or icode match from masterDrugs
+      const direct = masterDrugs.find(d => d.drug_name.toLowerCase() === s || (d.hosxp_icode && d.hosxp_icode.toLowerCase() === s));
+      if (direct) return direct.drug_name;
+
+      // Fuzzy match all 12 HAD drugs (13 strengths)
+      if ((s.includes("mgso4") || s.includes("magnesium")) && s.includes("10%")) return "10% Magnesium Sulfate";
+      if ((s.includes("mgso4") || s.includes("magnesium")) && (s.includes("50%") || !s.includes("10%"))) return "50% Magnesium Sulfate";
+      if (s.includes("morphine") || s.includes("morhine")) return "Morphine";
+      if (s.includes("potassium chloride") || s.includes("kcl")) return "Potassium Chloride (KCl)";
+      if (s.includes("norepinephrine") || s.includes("levophed") || s === "ne" || s.startsWith("ne ")) return "Norepinephrine (NE)";
+      if (s.includes("adrenaline") || s.includes("epinephrine")) return "Adrenaline";
+      if (s.includes("amiodarone") || s.includes("cordarone")) return "Amiodarone";
+      if (s.includes("nitroglycerin") || s.includes("ntg")) return "Nitroglycerine";
+      if (s.includes("pethidine") || s.includes("meperidine")) return "Pethidine";
+      if (s.includes("dopamine")) return "Dopamine";
+      if (s.includes("digoxin")) return "Digoxin";
+      if (s.includes("nicardipine")) return "Nicardipine";
+      if (s.includes("streptokinase") || s === "sk" || s.startsWith("sk ")) return "Streptokinase (SK)";
+      return null;
+    }
+
+    function parseFlexibleDate(val) {
+      if (!val) return getTodayISO();
+      if (val instanceof Date && !isNaN(val)) {
+        let y = val.getFullYear();
+        if (y > 2400) y -= 543;
+        return `${y}-${String(val.getMonth() + 1).padStart(2, "0")}-${String(val.getDate()).padStart(2, "0")}`;
+      }
+      if (typeof val === "number" && val > 20000) {
+        // Excel serial date
+        const d = new Date(Math.round((val - 25569) * 86400 * 1000));
+        let y = d.getUTCFullYear();
+        if (y > 2400) y -= 543;
+        return `${y}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+      }
+      const s = String(val).trim().split(" ")[0];
+      // YYYY-MM-DD or YYYY/MM/DD
+      let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
+      if (m) {
+        let y = parseInt(m[1], 10);
+        if (y > 2400) y -= 543;
+        return `${y}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`;
+      }
+      // DD/MM/YYYY or DD-MM-YYYY
+      m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+      if (m) {
+        let y = parseInt(m[3], 10);
+        if (y > 2400) y -= 543;
+        return `${y}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
+      }
+      return getTodayISO();
+    }
+
+    function inferServiceType(rawUnit, rawService) {
+      const uLow = String(rawUnit || "").trim().toLowerCase();
+      const s = String(rawService || "").trim().toUpperCase();
+
+      // 1) ตรวจจากคอลัมน์ประเภท / AN ก่อน (ผู้ป่วยไม่ Admit ทั้งหมดในกลุ่มยาฉีด HAD คือ ER)
+      if (s === "ER" || s === "OPD" || s.includes("นอก") || s.includes("ฉุกเฉิน")) return "ER";
+      if (s === "WARD" || s === "IPD" || s.includes("ใน") || (s && /^\d{6,}$/.test(s))) return "WARD";
+
+      // 2) ถ้าไฟล์ไม่มีคอลัมน์ประเภท ให้ดูจากชื่อแผนกในไฟล์นำเข้า
+      if (!uLow || uLow === "-" || uLow.includes("er") || uLow.includes("ฉุกเฉิน") || uLow.includes("opd") || uLow.includes("ผู้ป่วยนอก") || uLow.includes("ห้องจ่ายยา") || uLow.includes("ห้องยา")) {
+        return "ER";
+      }
+      return "WARD";
+    }
+
+    function normalizeUnitAndService(rawUnit, rawService, keepExact = true) {
+      const u = String(rawUnit || "").trim();
+      const uLow = u.toLowerCase();
+      const service_type = inferServiceType(u, rawService);
+
+      // เคส non-IPD (ที่ HOSxP มักส่งมาเป็น OPD, ว่าง, หรือห้องจ่ายยา) แปลงเป็น ER ทั้งหมด
+      if (service_type === "ER") {
+        const isGenericNonIp = !u || u === "-" || uLow === "opd" || uLow.includes("ผู้ป่วยนอก") || uLow.includes("ห้องจ่ายยา") || uLow.includes("ห้องยา") || uLow === "er";
+        const unit_name = (!keepExact || isGenericNonIp) ? "ER" : u;
+        return { service_type: "ER", unit_name };
+      }
+
+      // เคส WARD (ผู้ป่วยใน) คงชื่อตึกตามไฟล์นำเข้า (เช่น ตึกผู้ป่วยในชาย/หญิง/ห้องคลอด)
+      let unit_name = u || "WARD";
+      if (!keepExact) {
+        if (uLow.includes("ชาย") || uLow.includes("male")) unit_name = "Ward ชาย";
+        else if (uLow.includes("คลอด") || uLow.includes("lr") || uLow.includes("labor")) unit_name = "ห้องคลอด (LR)";
+        else if (uLow.includes("หญิง") || uLow.includes("female")) unit_name = "Ward หญิง";
+      }
+      return { service_type: "WARD", unit_name };
+    }
+
+    function maskSurnameText(nameStr) {
+      const s = String(nameStr || "").trim();
+      if (!s) return "";
+      // Split by whitespace; keep prefix + first name, drop last word if >=2 words
+      const parts = s.split(/\s+/);
+      if (parts.length >= 2) {
+        return parts.slice(0, parts.length - 1).join(" ");
+      }
+      return s;
+    }
+
+    function detectShift(timeStr) {
+      const s = String(timeStr || "").trim();
+      const m = s.match(/^(\d{1,2}):(\d{2})/);
+      if (!m) return "ในเวลา (08:30-20:30)";
+      const mins = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+      return (mins >= 510 && mins <= 1230) ? "ในเวลา (08:30-20:30)" : "นอกเวลา (20:30-08:30)";
+    }
+
+    function reprocessImportedRows() {
+      const keepExactUnit = document.getElementById("opt-exact-unit").checked;
+      const doMask = document.getElementById("opt-mask-surname").checked;
+      const skipNonHad = document.getElementById("opt-skip-nonhad").checked;
+      parsedImportReady = [];
+      let skippedCount = 0;
+      const previewRows = [];
+      const dupSeqTracker = {};
+
+      rawImportRows.forEach((row, idx) => {
+        const rawDrug = colMapping.drug_name ? row[colMapping.drug_name] : "";
+        const normDrug = normalizeDrugName(rawDrug);
+        const orderDate = parseFlexibleDate(colMapping.order_date ? row[colMapping.order_date] : "");
+        const orderTime = colMapping.order_time ? String(row[colMapping.order_time] || "").trim().slice(0, 8) : "";
+        const hn = String(colMapping.hn ? row[colMapping.hn] : "").trim();
+        const rawName = colMapping.patient_name ? String(row[colMapping.patient_name] || "").trim() : "";
+        const patientName = doMask ? maskSurnameText(rawName) : rawName;
+        const bedNo = colMapping.bed_no ? (String(row[colMapping.bed_no] || "").trim() || "-") : "-";
+        const qty = parseFloat(colMapping.qty_amp ? row[colMapping.qty_amp] : 1) || 1;
+        const { service_type, unit_name } = normalizeUnitAndService(
+          colMapping.unit_name ? row[colMapping.unit_name] : "",
+          colMapping.service_type ? row[colMapping.service_type] : "",
+          keepExactUnit
+        );
+        const { fiscal_year, month_th } = computeFiscalMeta(orderDate);
+        const shift_type = detectShift(orderTime);
+
+        let guid = colMapping.hos_guid ? String(row[colMapping.hos_guid] || "").trim() : "";
+        if (!guid) {
+          const baseKey = `SYNTH|${orderDate}|${orderTime}|${hn}|${normDrug || rawDrug}|${qty}|${service_type}`;
+          dupSeqTracker[baseKey] = (dupSeqTracker[baseKey] || 0) + 1;
+          guid = `${baseKey}|#${dupSeqTracker[baseKey]}`;
+        }
+
+        const isValid = Boolean(normDrug && hn);
+        if (!isValid && skipNonHad) {
+          skippedCount++;
+        } else if (isValid) {
+          parsedImportReady.push({
+            hos_guid: guid,
+            fiscal_year,
+            month_th,
+            order_date: orderDate,
+            order_time: orderTime || null,
+            shift_type,
+            service_type,
+            unit_name,
+            hn,
+            patient_name: patientName,
+            bed_no: bedNo,
+            drug_name: normDrug,
+            qty_amp: qty,
+            monitor_status: "รอติดตาม",
+            has_adr: "ไม่มี ADR",
+            has_me: "ไม่มี ME",
+            er_scan_status: service_type !== "WARD" ? "รอส่งคืนเวชระเบียน" : "ไม่เกี่ยวข้อง (IPD)"
+          });
+        } else {
+          skippedCount++;
+        }
+
+        if (previewRows.length < 25) {
+          previewRows.push({
+            idx: idx + 1, orderDate, orderTime, fiscal_year, month_th,
+            service_type, unit_name, hn, patientName, rawDrug, normDrug, qty, isValid
+          });
+        }
+      });
+
+      document.getElementById("import-summary-text").innerHTML =
+        `อ่านทั้งหมด <strong>${rawImportRows.length}</strong> แถว • พร้อมนำเข้ายา HAD <strong>${parsedImportReady.length}</strong> รายการ • ข้าม (ไม่ใช่ยา HAD/HN ว่าง) <strong>${skippedCount}</strong> แถว`;
+      document.getElementById("btn-execute-import").disabled = parsedImportReady.length === 0;
+
+      document.getElementById("import-preview-body").innerHTML = previewRows.map(r => `
+        <tr class="${r.isValid ? "" : "bg-slate-50 text-slate-400"}">
+          <td class="px-3 py-2">${r.idx}</td>
+          <td class="px-3 py-2 whitespace-nowrap">${formatThaiDate(r.orderDate)} ${escapeHtml(r.orderTime)}</td>
+          <td class="px-3 py-2 whitespace-nowrap">${r.fiscal_year} / ${r.month_th}</td>
+          <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(r.unit_name)} <span class="text-[10px] text-slate-400">(${r.service_type})</span></td>
+          <td class="px-3 py-2 whitespace-nowrap"><strong>${escapeHtml(r.hn)}</strong> ${escapeHtml(r.patientName)}</td>
+          <td class="px-3 py-2">${escapeHtml(r.rawDrug)} → <strong class="${r.normDrug ? "text-rose-800" : "text-slate-400"}">${escapeHtml(r.normDrug || "ไม่ตรงยา HAD")}</strong></td>
+          <td class="px-3 py-2 text-center">${r.qty}</td>
+          <td class="px-3 py-2">${r.isValid ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">พร้อมนำเข้า</span>` : `<span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">ข้าม</span>`}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function executeImport() {
+      if (parsedImportReady.length === 0) return;
+      const btn = document.getElementById("btn-execute-import");
+      btn.disabled = true;
+      btn.textContent = "กำลังนำเข้าข้อมูล...";
+
+      if (isDemoMode) {
+        const existingGuids = new Set(transactions.map(t => t.hos_guid));
+        let added = 0;
+        let dupes = 0;
+        parsedImportReady.forEach((row, idx) => {
+          if (existingGuids.has(row.hos_guid)) {
+            dupes++;
+          } else {
+            existingGuids.add(row.hos_guid);
+            transactions.unshift({ ...row, id: Date.now() + idx });
+            added++;
+          }
+        });
+        saveDemoStorage();
+        btn.disabled = false;
+        btn.textContent = "🚀 นำเข้าสู่ฐานข้อมูล (ข้ามซ้ำอัตโนมัติ)";
+        clearImport();
+        refreshAllUI();
+        showToast(`นำเข้าสำเร็จ ${added} รายการ (ข้ามรายการซ้ำ ${dupes} รายการ)`);
+        switchTab("queue");
+        return;
+      }
+
+      try {
+        let totalInserted = 0;
+        const CHUNK = 200;
+        for (let i = 0; i < parsedImportReady.length; i += CHUNK) {
+          const batch = parsedImportReady.slice(i, i + CHUNK);
+          const { data, error } = await sbClient
+            .from("had_transactions")
+            .upsert(batch, { onConflict: "hos_guid", ignoreDuplicates: true })
+            .select("id");
+          if (error) throw error;
+          totalInserted += (data ? data.length : 0);
+        }
+        const skippedDup = parsedImportReady.length - totalInserted;
+        btn.disabled = false;
+        btn.textContent = "🚀 นำเข้าสู่ฐานข้อมูล (ข้ามซ้ำอัตโนมัติ)";
+        clearImport();
+        await refreshAllData();
+        showToast(`นำเข้า Supabase สำเร็จ ${totalInserted} รายการใหม่ (ข้ามรายการซ้ำ ${skippedDup} รายการ)`);
+        switchTab("queue");
+      } catch (err) {
+        console.error(err);
+        btn.disabled = false;
+        btn.textContent = "🚀 นำเข้าสู่ฐานข้อมูล (ข้ามซ้ำอัตโนมัติ)";
+        showToast("นำเข้าไม่สำเร็จ: " + err.message, "error");
+      }
+    }
+
+    function clearImport() {
+      rawImportHeaders = [];
+      rawImportRows = [];
+      parsedImportReady = [];
+      document.getElementById("import-mapping-panel").classList.add("hidden");
+    }
+
+    function downloadSampleHosxp() {
+      const today = getTodayISO();
+      const sample = [
+        { hos_guid: "{HOSXP-SAMPLE-101}", order_date: today, order_time: "09:15:00", service_type: "WARD", unit_name: "ตึกผู้ป่วยในหญิง", hn: "0081234", patient_name: "นางสมใจ ใจดีมาก", bed_no: "เตียง 3", drug_name: "Magnesium sulfate 50% inj", qty_amp: 4 },
+        { hos_guid: "{HOSXP-SAMPLE-102}", order_date: today, order_time: "23:40:00", service_type: "ER", unit_name: "ER", hn: "0085678", patient_name: "นายบุญมี มั่งคั่ง", bed_no: "-", drug_name: "Norepinephrine 4 mg/4 ml inj", qty_amp: 2 },
+        { hos_guid: "{HOSXP-SAMPLE-103}", order_date: today, order_time: "14:20:00", service_type: "WARD", unit_name: "ตึกผู้ป่วยในชาย", hn: "0089012", patient_name: "นายทองดี ศรีสุข", bed_no: "เตียง 8", drug_name: "Potassium Chloride 20 mEq/10 ml inj", qty_amp: 2 },
+        { hos_guid: "{HOSXP-SAMPLE-104}", order_date: today, order_time: "03:10:00", service_type: "WARD", unit_name: "ห้องคลอด", hn: "0083344", patient_name: "นางสาวกัลยา สดใส", bed_no: "LR-1", drug_name: "Pethidine 50 mg/ml inj", qty_amp: 1 }
+      ];
+      const ws = XLSX.utils.json_to_sheet(sample);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "HOSxP_Export");
+      XLSX.writeFile(wb, "ตัวอย่างไฟล์_HOSxP_HAD_รพ_บางระกำ.xlsx");
+      showToast("ดาวน์โหลดไฟล์ตัวอย่างแล้ว ลองลากมาวางในช่อง Import ได้เลย", "info");
+    }
+
+    // =========================================================================
+    // 10. TAB 3: REGISTRY & ADR / ME LOG
+    // =========================================================================
+    function getFilteredRegistryRows() {
+      const fy = document.getElementById("reg-fy").value;
+      const mo = document.getElementById("reg-month").value;
+      const un = document.getElementById("reg-unit").value;
+      const dr = document.getElementById("reg-drug").value;
+      const ph = document.getElementById("reg-pharmacist").value;
+      const qk = document.getElementById("reg-quick").value;
+      const q = (document.getElementById("reg-search").value || "").trim().toLowerCase();
+
+      return transactions.filter(t => {
+        if (fy !== "ALL" && String(t.fiscal_year) !== fy) return false;
+        if (mo !== "ALL" && t.month_th !== mo) return false;
+        if (un !== "ALL" && t.unit_name !== un) return false;
+        if (dr !== "ALL" && t.drug_name !== dr) return false;
+        if (ph !== "ALL" && t.pharmacist !== ph) return false;
+        if (qk === "ADR_ME" && !(t.has_adr === "มี ADR" || t.has_me === "มี ME")) return false;
+        if (qk === "ER_PENDING" && !(t.service_type !== "WARD" && t.er_scan_status !== "ส่งคืนเวชระเบียนแล้ว")) return false;
+        if (qk === "INCOMPLETE" && t.doc_complete !== "กรอกไม่ครบ") return false;
+        if (q) {
+          const hay = `${t.hn} ${t.patient_name || ""} ${t.drug_name} ${t.unit_name || ""} ${t.adr_detail || ""} ${t.me_detail || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderRegistry() {
+      const rows = getFilteredRegistryRows();
+      document.getElementById("registry-count").textContent = `แสดง ${rows.length.toLocaleString()} รายการ จากทั้งหมด ${transactions.length.toLocaleString()} รายการ`;
+      const tbody = document.getElementById("registry-tbody");
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.slice(0, 300).map(t => {
+        const isDone = t.monitor_status === "ติดตามแล้ว";
+        const adrBadge = t.has_adr === "มี ADR"
+          ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">ADR</span>`
+          : `<span class="text-slate-400">-</span>`;
+        const meBadge = t.has_me === "มี ME"
+          ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-900 font-bold">ME (${escapeHtml(t.me_category || "-")})</span>`
+          : `<span class="text-slate-400">-</span>`;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 whitespace-nowrap">${formatThaiDate(t.order_date)}<div class="text-[10px] text-slate-400">${escapeHtml(t.shift_type || "")}</div></td>
+            <td class="px-3 py-2 whitespace-nowrap font-medium">${escapeHtml(t.unit_name || "")} <span class="text-slate-400">${escapeHtml(t.bed_no || "")}</span></td>
+            <td class="px-3 py-2 whitespace-nowrap"><strong>${escapeHtml(t.hn)}</strong><div class="text-[11px] text-slate-600">${escapeHtml(t.patient_name || "-")}</div></td>
+            <td class="px-3 py-2 font-semibold text-rose-900">${escapeHtml(t.drug_name)} <span class="text-slate-500 font-normal">(${t.qty_amp})</span></td>
+            <td class="px-3 py-2 text-center">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${isDone ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}">${escapeHtml(t.monitor_status)}</span>
+            </td>
+            <td class="px-3 py-2 text-center space-x-1">${adrBadge} ${meBadge}
+              ${(t.adr_detail || t.me_detail) ? `<div class="text-[10px] text-left text-red-800 mt-0.5 max-w-[180px] truncate" title="${escapeHtml((t.adr_detail || "") + " " + (t.me_detail || ""))}">${escapeHtml(t.adr_detail || t.me_detail)}</div>` : ""}
+            </td>
+            <td class="px-3 py-2 text-[11px]">
+              <div>${escapeHtml(t.pharmacist || "-")}</div>
+              <div class="text-slate-400">${escapeHtml(t.er_scan_status || "")}</div>
+            </td>
+            <td class="px-3 py-2 text-center whitespace-nowrap">
+              <button onclick="openMonitorModal(${t.id})" class="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-800 font-semibold">แก้ไข</button>
+              <button onclick="deleteCase(${t.id})" class="px-2 py-1 rounded bg-red-50 hover:bg-red-100 text-red-700 font-semibold ml-1">ลบ</button>
+            </td>
+          </tr>`;
+      }).join("");
+    }
+
+    function exportRegistryExcel() {
+      const rows = getFilteredRegistryRows();
+      const wb = XLSX.utils.book_new();
+      const sheetAll = rows.map((t, idx) => ({
+        "ลำดับ": idx + 1, "ปีงบประมาณ": t.fiscal_year, "เดือน": t.month_th,
+        "วันที่สั่งใช้": t.order_date, "ช่วงเวลา": t.shift_type, "ประเภท": t.service_type,
+        "หน่วยงาน": t.unit_name, "เตียง": t.bed_no, "HN": t.hn, "ชื่อผู้ป่วย": t.patient_name,
+        "ยา HAD": t.drug_name, "จำนวน(แอมป์)": t.qty_amp, "สถานะติดตาม": t.monitor_status,
+        "วันที่ติดตาม": t.monitor_date || "", "วิธีติดตาม": t.monitor_method || "",
+        "ความครบถ้วน": t.doc_complete || "", "ADR": t.has_adr, "รายละเอียด ADR": t.adr_detail || "",
+        "ME": t.has_me, "ระดับ ME": t.me_category || "", "รายละเอียด ME": t.me_detail || "",
+        "สแกนเวชระเบียน ER": t.er_scan_status || "", "เภสัชกรผู้ติดตาม": t.pharmacist || "", "หมายเหตุ": t.note || ""
+      }));
+      const adrMeRows = sheetAll.filter(r => r["ADR"] === "มี ADR" || r["ME"] === "มี ME");
+
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheetAll), "ประวัติติดตาม_HAD");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(adrMeRows.length ? adrMeRows : [{ "หมายเหตุ": "ไม่พบรายงาน ADR และ Medication Error ในช่วงเวลาที่เลือก" }]), "ทะเบียน_ADR_ME");
+      XLSX.writeFile(wb, `ทะเบียนติดตาม_HAD_รพ_บางระกำ_${getTodayISO()}.xlsx`);
+      showToast("ส่งออกไฟล์ Excel ทะเบียนติดตามและ ADR/ME แล้ว");
+    }
+
+    // =========================================================================
+    // 11. UNIFIED FLEXIBLE PERIOD ENGINE (YEAR / QUARTER / MONTH / DATE RANGE)
+    // =========================================================================
+    function initDateRangeDefaults() {
+      const today = getTodayISO();
+      const firstOfMonth = today.slice(0, 8) + "01";
+      ["dash-start", "rpt-start"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.value) el.value = firstOfMonth;
+      });
+      ["dash-end", "rpt-end"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.value) el.value = today;
+      });
+      const sigDate = document.getElementById("sig-date");
+      if (sigDate && !sigDate.value) sigDate.value = today;
+    }
+
+    function syncPeriodVisibility(prefix) {
+      const mode = document.getElementById(`${prefix}-mode`).value;
+      document.getElementById(`${prefix}-fy`).classList.toggle("hidden", mode === "RANGE");
+      document.getElementById(`${prefix}-quarter`).classList.toggle("hidden", mode !== "QUARTER");
+      document.getElementById(`${prefix}-month`).classList.toggle("hidden", mode !== "MONTH");
+      document.getElementById(`${prefix}-range-wrap`).classList.toggle("hidden", mode !== "RANGE");
+    }
+
+    function onDashModeChange() {
+      syncPeriodVisibility("dash");
+      renderDashboard();
+    }
+
+    function onRptModeChange() {
+      syncPeriodVisibility("rpt");
+      renderPrintableReport();
+    }
+
+    function openPrintCenterFromDashboard() {
+      // Copy current Dashboard period selection to Print Report Center
+      document.getElementById("rpt-mode").value = document.getElementById("dash-mode").value;
+      document.getElementById("rpt-fy").value = document.getElementById("dash-fy").value;
+      document.getElementById("rpt-quarter").value = document.getElementById("dash-quarter").value;
+      document.getElementById("rpt-month").value = document.getElementById("dash-month").value;
+      document.getElementById("rpt-start").value = document.getElementById("dash-start").value;
+      document.getElementById("rpt-end").value = document.getElementById("dash-end").value;
+      syncPeriodVisibility("rpt");
+      switchTab("reports");
+    }
+
+    function getPeriodData(prefix) {
+      const mode = document.getElementById(`${prefix}-mode`).value;
+      const fy = document.getElementById(`${prefix}-fy`).value;
+      const quarter = document.getElementById(`${prefix}-quarter`).value;
+      const month = document.getElementById(`${prefix}-month`).value;
+      const startDate = document.getElementById(`${prefix}-start`).value;
+      const endDate = document.getElementById(`${prefix}-end`).value;
+
+      let periodTitleTH = "";
+      let shortTag = "";
+
+      const filtered = transactions.filter(t => {
+        if (mode === "RANGE") {
+          const d = String(t.order_date || "").slice(0, 10);
+          if (startDate && d < startDate) return false;
+          if (endDate && d > endDate) return false;
+          return true;
+        }
+        if (fy !== "ALL" && String(t.fiscal_year) !== fy) return false;
+        if (mode === "QUARTER") {
+          const qInfo = QUARTER_MONTHS[quarter];
+          if (qInfo && !qInfo.months.includes(t.month_th)) return false;
+        } else if (mode === "MONTH") {
+          if (t.month_th !== month) return false;
+        }
+        return true;
+      });
+
+      if (mode === "YEAR") {
+        periodTitleTH = fy === "ALL" ? "รวมทุกปีงบประมาณในระบบ" : `ประจำปีงบประมาณ ${fy} (1 ตุลาคม ${Number(fy) - 1} – 30 กันยายน ${fy})`;
+        shortTag = fy === "ALL" ? "ทุกปีงบ" : `ปีงบ${fy}`;
+      } else if (mode === "QUARTER") {
+        const qInfo = QUARTER_MONTHS[quarter] || { label: quarter };
+        periodTitleTH = `${qInfo.label} ${fy === "ALL" ? "(ทุกปีงบ)" : "ปีงบประมาณ " + fy}`;
+        shortTag = `${fy}_${quarter}`;
+      } else if (mode === "MONTH") {
+        const mIdx = THAI_MONTHS.indexOf(month);
+        const fullM = mIdx >= 0 ? THAI_MONTHS_FULL[mIdx] : month;
+        const calYr = fy === "ALL" ? "" : (["ต.ค.", "พ.ย.", "ธ.ค."].includes(month) ? (Number(fy) - 1) : Number(fy));
+        periodTitleTH = `ประจำเดือน ${fullM} ${calYr}${fy !== "ALL" ? " (ปีงบประมาณ " + fy + ")" : ""}`;
+        shortTag = `${fy}_${month}`;
+      } else {
+        periodTitleTH = `ระหว่างวันที่ ${formatThaiDateFull(startDate)} – ${formatThaiDateFull(endDate)}`;
+        shortTag = `${startDate || "start"}_to_${endDate || "end"}`;
+      }
+
+      const byDrug = masterDrugs.map(md => {
+        const rows = filtered.filter(t => t.drug_name === md.drug_name);
+        const ward = rows.filter(t => t.service_type === "WARD").length;
+        const er = rows.filter(t => t.service_type !== "WARD").length;
+        const amps = rows.reduce((acc, r) => acc + (Number(r.qty_amp) || 0), 0);
+        const total = ward + er;
+        const monitored = rows.filter(t => t.monitor_status === "ติดตามแล้ว").length;
+        const adr = rows.filter(t => t.has_adr === "มี ADR").length;
+        const me = rows.filter(t => t.has_me === "มี ME").length;
+        return { drug_name: md.drug_name, had_group_12: md.had_group_12, ward, er, amps, total, monitored, adr, me, sort_order: md.sort_order };
+      });
+      byDrug.sort((a, b) => (b.total - a.total) || (a.sort_order - b.sort_order));
+
+      const totals = byDrug.reduce((acc, d) => {
+        acc.ward += d.ward; acc.er += d.er; acc.amps += d.amps;
+        acc.total += d.total; acc.monitored += d.monitored;
+        acc.adr += d.adr; acc.me += d.me;
+        return acc;
+      }, { ward: 0, er: 0, amps: 0, total: 0, monitored: 0, adr: 0, me: 0 });
+
+      const deptMap = {};
+      filtered.forEach(t => {
+        const u = String(t.unit_name || "ไม่ระบุแผนก").trim();
+        if (!deptMap[u]) {
+          deptMap[u] = { unit_name: u, service_type: t.service_type || "WARD", total: 0, amps: 0, monitored: 0, incomplete: 0, adr: 0, me: 0 };
+        }
+        deptMap[u].total += 1;
+        deptMap[u].amps += (Number(t.qty_amp) || 0);
+        if (t.monitor_status === "ติดตามแล้ว") deptMap[u].monitored += 1;
+        if (t.doc_complete === "กรอกไม่ครบ") deptMap[u].incomplete += 1;
+        if (t.has_adr === "มี ADR") deptMap[u].adr += 1;
+        if (t.has_me === "มี ME") deptMap[u].me += 1;
+      });
+      const byDept = Object.values(deptMap).sort((a, b) => (b.total - a.total) || a.unit_name.localeCompare(b.unit_name, "th"));
+
+      return { mode, fy, quarter, month, startDate, endDate, periodTitleTH, shortTag, filtered, byDrug, byDept, totals };
+    }
+
+    // =========================================================================
+    // 12. TAB 4: HA EXECUTIVE DASHBOARD & CHARTS
+    // =========================================================================
+    function renderDashboard() {
+      syncPeriodVisibility("dash");
+      const { fy, periodTitleTH, byDrug, byDept, totals } = getPeriodData("dash");
+      document.getElementById("dash-subtitle").textContent = `ฝ่ายเภสัชกรรม โรงพยาบาลบางระกำ จังหวัดพิษณุโลก | ${periodTitleTH}`;
+
+      const wardPct = totals.total ? ((totals.ward / totals.total) * 100).toFixed(1) : "0.0";
+      const erPct = totals.total ? ((totals.er / totals.total) * 100).toFixed(1) : "0.0";
+      const monPct = totals.total ? ((totals.monitored / totals.total) * 100).toFixed(1) : "0.0";
+
+      document.getElementById("kpi-orders").textContent = `${totals.total.toLocaleString()} ครั้ง`;
+      document.getElementById("kpi-orders-sub").textContent = `WARD ${wardPct}% | ER ${erPct}% • รวม ${totals.amps.toLocaleString()} แอมป์`;
+      document.getElementById("kpi-rate").textContent = `${monPct}%`;
+      document.getElementById("kpi-rate-sub").textContent = `ติดตามแล้ว ${totals.monitored.toLocaleString()} / ${totals.total.toLocaleString()} ครั้ง`;
+      document.getElementById("kpi-adr").textContent = `${totals.adr.toLocaleString()} ราย`;
+      document.getElementById("kpi-me").textContent = `${totals.me.toLocaleString()} ครั้ง`;
+
+      const tbody = document.getElementById("ha-table-body");
+      tbody.innerHTML = byDrug.map((d, idx) => {
+        const share = totals.total ? ((d.total / totals.total) * 100).toFixed(1) + "%" : "0.0%";
+        const rate = d.total ? ((d.monitored / d.total) * 100).toFixed(1) + "%" : "-";
+        const lowRate = d.total > 0 && (d.monitored / d.total) < 0.4;
+        return `
+          <tr class="${idx % 2 === 1 ? "bg-slate-50/70" : "bg-white"}">
+            <td class="px-2.5 py-2 text-center text-slate-500">${idx + 1}</td>
+            <td class="px-3 py-2 font-semibold text-navy-900">${escapeHtml(d.drug_name)}</td>
+            <td class="px-2.5 py-2 text-center">${d.ward.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-center">${d.er.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-center">${d.amps.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-center text-slate-600">${share}</td>
+            <td class="px-2.5 py-2 text-center font-bold">${d.total.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-center">${d.monitored.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-center font-bold ${lowRate ? "text-red-700" : (d.total ? "text-emerald-700" : "text-slate-400")}">${rate}</td>
+            <td class="px-2.5 py-2 text-center ${d.adr > 0 ? "text-amber-700 font-bold" : "text-slate-400"}">${d.adr}</td>
+            <td class="px-2.5 py-2 text-center ${d.me > 0 ? "text-red-700 font-bold" : "text-slate-400"}">${d.me}</td>
+          </tr>`;
+      }).join("");
+
+      document.getElementById("ha-table-foot").innerHTML = `
+        <tr>
+          <td class="px-2.5 py-2.5 text-center">รวม</td>
+          <td class="px-3 py-2.5">ทั้งหมด 12 รายการ (13 ความแรง)</td>
+          <td class="px-2.5 py-2.5 text-center">${totals.ward.toLocaleString()}</td>
+          <td class="px-2.5 py-2.5 text-center">${totals.er.toLocaleString()}</td>
+          <td class="px-2.5 py-2.5 text-center">${totals.amps.toLocaleString()}</td>
+          <td class="px-2.5 py-2.5 text-center">100.0%</td>
+          <td class="px-2.5 py-2.5 text-center">${totals.total.toLocaleString()}</td>
+          <td class="px-2.5 py-2.5 text-center">${totals.monitored.toLocaleString()}</td>
+          <td class="px-2.5 py-2.5 text-center text-emerald-800">${monPct}%</td>
+          <td class="px-2.5 py-2.5 text-center">${totals.adr}</td>
+          <td class="px-2.5 py-2.5 text-center">${totals.me}</td>
+        </tr>`;
+
+      const mg50 = byDrug.find(d => d.drug_name === "50% Magnesium Sulfate") || { total: 0, monitored: 0 };
+      const mg10 = byDrug.find(d => d.drug_name === "10% Magnesium Sulfate") || { total: 0, monitored: 0 };
+      const mgTot = mg50.total + mg10.total;
+      const mgMon = mg50.monitored + mg10.monitored;
+      const mgShare = totals.total ? ((mgTot / totals.total) * 100).toFixed(1) : "0.0";
+      const mgRate = mgTot ? ((mgMon / mgTot) * 100).toFixed(1) : "0.0";
+      document.getElementById("ha-table-footnote").innerHTML = `
+        <div><strong>หมายเหตุ:</strong> 1) 10% และ 50% Magnesium Sulfate นับเป็น 1 รายการในบัญชี HAD ทั้ง 12 รายการของโรงพยาบาล รวมสั่งใช้ ${mgTot.toLocaleString()} ครั้ง (${mgShare}%) และติดตามได้รวม ${mgMon.toLocaleString()} ครั้ง (${mgRate}%)</div>
+        <div class="text-blue-800 font-medium">2) เคสผู้ป่วยนอกที่ไม่มีเลข AN ในระบบ HOSxP ทั้งหมดถูกจัดเป็นกลุ่มห้องฉุกเฉิน (ER) ตามหน้างานจริงและผังกระบวนการทำงาน (HAD Workflow)</div>`;
+
+      const deptBody = document.getElementById("ha-dept-body");
+      if (byDept.length === 0) {
+        deptBody.innerHTML = `<tr><td colspan="9" class="px-4 py-6 text-center text-slate-400">ยังไม่มีข้อมูลในช่วงเวลาที่เลือก</td></tr>`;
+      } else {
+        deptBody.innerHTML = byDept.map((d, i) => {
+          const rate = d.total ? ((d.monitored / d.total) * 100).toFixed(1) + "%" : "-";
+          const low = d.total > 0 && (d.monitored / d.total) < 0.4;
+          return `
+            <tr class="${i % 2 === 1 ? "bg-slate-50/70" : "bg-white"}">
+              <td class="px-2.5 py-2 text-center text-slate-500">${i + 1}</td>
+              <td class="px-3 py-2 font-semibold text-navy-900">${escapeHtml(d.unit_name)}</td>
+              <td class="px-2.5 py-2 text-center"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${d.service_type === "WARD" ? "bg-blue-100 text-blue-800" : "bg-sky-100 text-sky-800"}">${d.service_type === "WARD" ? "WARD" : "ER"}</span></td>
+              <td class="px-2.5 py-2 text-center font-bold">${d.total.toLocaleString()}</td>
+              <td class="px-2.5 py-2 text-center">${d.amps.toLocaleString()}</td>
+              <td class="px-2.5 py-2 text-center">${d.monitored.toLocaleString()}</td>
+              <td class="px-2.5 py-2 text-center font-bold ${low ? "text-red-700" : "text-emerald-700"}">${rate}</td>
+              <td class="px-2.5 py-2 text-center ${d.adr > 0 ? "text-amber-700 font-bold" : "text-slate-400"}">${d.adr}</td>
+              <td class="px-2.5 py-2 text-center ${d.me > 0 ? "text-red-700 font-bold" : "text-slate-400"}">${d.me}</td>
+            </tr>`;
+        }).join("");
+      }
+
+      renderDashboardCharts(byDrug, totals, fy);
+    }
+
+    function renderDashboardCharts(byDrug, totals, selectedFy) {
+      const trendLabels = yearlyHistory.map(h => h.period_label);
+      const trendRates = yearlyHistory.map(h => h.total_orders ? Number(((h.total_monitored / h.total_orders) * 100).toFixed(1)) : 0);
+      const currentFyNum = selectedFy === "ALL" ? computeFiscalMeta(getTodayISO()).fiscal_year : Number(selectedFy);
+      if (!yearlyHistory.some(h => h.fiscal_year === currentFyNum)) {
+        const fyRows = transactions.filter(t => Number(t.fiscal_year) === currentFyNum);
+        const fyMon = fyRows.filter(t => t.monitor_status === "ติดตามแล้ว").length;
+        const fyRate = fyRows.length ? Number(((fyMon / fyRows.length) * 100).toFixed(1)) : 0;
+        trendLabels.push(`ปีงบ ${currentFyNum} (ปัจจุบัน)`);
+        trendRates.push(fyRate);
+      }
+
+      if (chartTrendInst) chartTrendInst.destroy();
+      chartTrendInst = new Chart(document.getElementById("chart-trend"), {
+        type: "bar",
+        data: {
+          labels: trendLabels,
+          datasets: [{
+            label: "อัตราการติดตาม (%)",
+            data: trendRates,
+            backgroundColor: trendLabels.map((_, i) => i === trendLabels.length - 1 ? "#0E7490" : "#93C5FD"),
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, max: 100, ticks: { callback: v => v + "%" } } }
+        }
+      });
+
+      if (chartUnitInst) chartUnitInst.destroy();
+      chartUnitInst = new Chart(document.getElementById("chart-unit"), {
+        type: "doughnut",
+        data: {
+          labels: ["WARD (ผู้ป่วยใน)", "ER (ห้องฉุกเฉิน)"],
+          datasets: [{
+            data: [totals.ward, totals.er],
+            backgroundColor: ["#1E40AF", "#0EA5E9"],
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom" } }
+        }
+      });
+
+      const activeDrugs = byDrug.filter(d => d.total > 0).slice(0, 8);
+      if (chartDrugsInst) chartDrugsInst.destroy();
+      chartDrugsInst = new Chart(document.getElementById("chart-drugs"), {
+        type: "bar",
+        data: {
+          labels: activeDrugs.map(d => d.drug_name.replace("Magnesium Sulfate", "MgSO4").replace("Potassium Chloride ", "")),
+          datasets: [
+            { label: "สั่งใช้รวม", data: activeDrugs.map(d => d.total), backgroundColor: "#CBD5E1", borderRadius: 4 },
+            { label: "ติดตามได้", data: activeDrugs.map(d => d.monitored), backgroundColor: "#15803D", borderRadius: 4 }
+          ]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom" } },
+          scales: { x: { beginAtZero: true } }
+        }
+      });
+    }
+
+    function exportHaReportExcel() {
+      const { shortTag, byDrug, byDept, totals } = getPeriodData("dash");
+      const rows = byDrug.map((d, i) => ({
+        "ลำดับ": i + 1,
+        "รายชื่อยา HAD": d.drug_name,
+        "WARD (ครั้ง)": d.ward,
+        "ER (ครั้ง)": d.er,
+        "จำนวนแอมป์ที่ใช้": d.amps,
+        "สัดส่วน (%)": totals.total ? Number(((d.total / totals.total) * 100).toFixed(1)) : 0,
+        "สั่งใช้รวม (ครั้ง)": d.total,
+        "ติดตามได้ (ครั้ง)": d.monitored,
+        "อัตราติดตาม (%)": d.total ? Number(((d.monitored / d.total) * 100).toFixed(1)) : 0,
+        "พบ ADR (ราย)": d.adr,
+        "พบ ME (ครั้ง)": d.me
+      }));
+      rows.push({
+        "ลำดับ": "รวม", "รายชื่อยา HAD": "ทั้งหมด 12 รายการ (13 ความแรง)",
+        "WARD (ครั้ง)": totals.ward, "ER (ครั้ง)": totals.er, "จำนวนแอมป์ที่ใช้": totals.amps,
+        "สัดส่วน (%)": 100, "สั่งใช้รวม (ครั้ง)": totals.total, "ติดตามได้ (ครั้ง)": totals.monitored,
+        "อัตราติดตาม (%)": totals.total ? Number(((totals.monitored / totals.total) * 100).toFixed(1)) : 0,
+        "พบ ADR (ราย)": totals.adr, "พบ ME (ครั้ง)": totals.me
+      });
+      const deptRows = byDept.map((d, i) => ({
+        "ลำดับ": i + 1,
+        "แผนก / หอผู้ป่วย": d.unit_name,
+        "กลุ่มรายงาน HA": d.service_type,
+        "สั่งใช้รวม (ครั้ง)": d.total,
+        "จำนวนแอมป์": d.amps,
+        "ติดตามได้ (ครั้ง)": d.monitored,
+        "อัตราติดตาม (%)": d.total ? Number(((d.monitored / d.total) * 100).toFixed(1)) : 0,
+        "พบ ADR (ราย)": d.adr,
+        "พบ ME (ครั้ง)": d.me
+      }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "สรุป_HAD_12รายการ");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(deptRows.length ? deptRows : [{ "หมายเหตุ": "ไม่มีข้อมูล" }]), "สรุปแยกตามแผนก");
+      XLSX.writeFile(wb, `สรุปผลงาน_HAD_รพ_บางระกำ_${shortTag}.xlsx`);
+      showToast("ส่งออกตารางสรุป HA เป็นไฟล์ Excel เรียบร้อยแล้ว");
+    }
+
+    // =========================================================================
+    // 13. TAB 5: EXECUTIVE PRINT REPORT CENTER (5 FORMATS + EDITABLE CQI + WORD)
+    // =========================================================================
+    function loadNarrativesFromStorage() {
+      const raw = localStorage.getItem("had_report_narratives_v4");
+      if (raw) {
+        try { reportNarratives = { ...DEFAULT_NARRATIVES, ...JSON.parse(raw) }; } catch (e) { reportNarratives = { ...DEFAULT_NARRATIVES }; }
+      } else {
+        reportNarratives = { ...DEFAULT_NARRATIVES };
+      }
+      if (!reportNarratives.sig_date) reportNarratives.sig_date = getTodayISO();
+      syncNarrativeInputsFromState();
+    }
+
+    function syncNarrativeInputsFromState() {
+      const map = [
+        ["edit-process", "process"], ["edit-gap", "gap"], ["edit-action", "action"],
+        ["edit-cqi", "cqi"], ["edit-extra", "extra"],
+        ["sig-maker", "sig_maker"], ["sig-head", "sig_head"], ["sig-director", "sig_director"], ["sig-date", "sig_date"]
+      ];
+      map.forEach(([elId, key]) => {
+        const el = document.getElementById(elId);
+        if (el) el.value = reportNarratives[key] || "";
+      });
+    }
+
+    function onNarrativeInput() {
+      reportNarratives.process = document.getElementById("edit-process").value;
+      reportNarratives.gap = document.getElementById("edit-gap").value;
+      reportNarratives.action = document.getElementById("edit-action").value;
+      reportNarratives.cqi = document.getElementById("edit-cqi").value;
+      reportNarratives.extra = document.getElementById("edit-extra").value;
+      reportNarratives.sig_maker = document.getElementById("sig-maker").value;
+      reportNarratives.sig_head = document.getElementById("sig-head").value;
+      reportNarratives.sig_director = document.getElementById("sig-director").value;
+      reportNarratives.sig_date = document.getElementById("sig-date").value;
+      localStorage.setItem("had_report_narratives_v4", JSON.stringify(reportNarratives));
+      renderPrintableReport();
+    }
+
+    function resetDefaultNarratives() {
+      if (!confirm("คืนค่าข้อความมาตรฐาน HA ทั้งหมดใช่หรือไม่?")) return;
+      reportNarratives = { ...DEFAULT_NARRATIVES, sig_date: getTodayISO() };
+      localStorage.setItem("had_report_narratives_v4", JSON.stringify(reportNarratives));
+      syncNarrativeInputsFromState();
+      renderPrintableReport();
+      showToast("คืนค่าข้อความมาตรฐาน HA เรียบร้อยแล้ว", "info");
+    }
+
+    function toggleNarrativeEditor() {
+      const body = document.getElementById("narrative-editor-body");
+      const icon = document.getElementById("narrative-toggle-icon");
+      const isHidden = body.classList.toggle("hidden");
+      icon.textContent = isHidden ? "▼ เปิดแก้ไข" : "▲ ซ่อนช่องแก้ไข";
+    }
+
+    function setReportType(rtype) {
+      activeReportType = rtype;
+      renderPrintableReport();
+    }
+
+    function nl2brEscaped(txt) {
+      return escapeHtml(txt || "-").replace(/\n/g, "<br>");
+    }
+
+    function buildSignatureBlockHtml(mode = "THREE_COL") {
+      const dtStr = formatThaiDateFull(reportNarratives.sig_date || getTodayISO());
+      const maker = escapeHtml(reportNarratives.sig_maker || "................................................");
+      const head = escapeHtml(reportNarratives.sig_head || "................................................");
+      const director = escapeHtml(reportNarratives.sig_director || "................................................");
+
+      if (mode === "TWO_COL_ER") {
+        return `
+          <div class="avoid-break" style="margin-top: 22px;">
+            <table style="border:none;">
+              <tr>
+                <td style="width:50%; border:none; text-align:center; padding:8px;">
+                  <div>ลงชื่อ................................................................ผู้ส่งเอกสาร</div>
+                  <div style="margin-top:4px;">(${maker})</div>
+                  <div>ตำแหน่ง เภสัชกรชำนาญการ / ฝ่ายเภสัชกรรม</div>
+                  <div>วันที่ ${dtStr}</div>
+                </td>
+                <td style="width:50%; border:none; text-align:center; padding:8px;">
+                  <div>ลงชื่อ................................................................ผู้รับเอกสาร</div>
+                  <div style="margin-top:4px;">(................................................................)</div>
+                  <div>ตำแหน่ง เจ้าหน้าที่งานเวชระเบียน (สแกน OPD อิเล็กทรอนิกส์)</div>
+                  <div>วันที่ ........../........../.......... เวลา .............. น.</div>
+                </td>
+              </tr>
+            </table>
+          </div>`;
+      }
+
+      return `
+        <div class="avoid-break" style="margin-top: 22px;">
+          <table style="border:none;">
+            <tr>
+              <td style="width:33.3%; border:none; text-align:center; padding:6px;">
+                <div style="font-weight:700; color:#0F294A; margin-bottom:18px;">ผู้จัดทำ / เสนอรายงาน</div>
+                <div>ลงชื่อ................................................</div>
+                <div style="margin-top:4px;">(${maker})</div>
+                <div>ตำแหน่ง เภสัชกรชำนาญการ</div>
+                <div>วันที่ ${dtStr}</div>
+              </td>
+              <td style="width:33.3%; border:none; text-align:center; padding:6px;">
+                <div style="font-weight:700; color:#0F294A; margin-bottom:18px;">ผู้ทบทวน / รับทราบ</div>
+                <div>ลงชื่อ................................................</div>
+                <div style="margin-top:4px;">(${head})</div>
+                <div>ตำแหน่ง หัวหน้าฝ่ายเภสัชกรรม</div>
+                <div>วันที่ ........../........../..........</div>
+              </td>
+              <td style="width:33.3%; border:none; text-align:center; padding:6px;">
+                <div style="font-weight:700; color:#0F294A; margin-bottom:18px;">ผู้อนุมัติ</div>
+                <div>ลงชื่อ................................................</div>
+                <div style="margin-top:4px;">(${director})</div>
+                <div>ตำแหน่ง ผู้อำนวยการโรงพยาบาลบางระกำ</div>
+                <div>วันที่ ........../........../..........</div>
+              </td>
+            </tr>
+          </table>
+        </div>`;
+    }
+
+    function renderPrintableReport() {
+      syncPeriodVisibility("rpt");
+
+      // Style active report selector button
+      document.querySelectorAll(".rtype-btn").forEach(btn => {
+        const active = btn.dataset.rtype === activeReportType;
+        btn.className = active
+          ? "rtype-btn text-left p-2.5 rounded-xl border-2 border-navy-900 bg-navy-900 text-white shadow-sm transition"
+          : "rtype-btn text-left p-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition";
+      });
+
+      const data = getPeriodData("rpt");
+      const sheet = document.getElementById("printable-report-sheet");
+      let htmlOut = "";
+
+      if (activeReportType === "HA_3P") htmlOut = buildReportHA3P(data);
+      else if (activeReportType === "PTC") htmlOut = buildReportPTC(data);
+      else if (activeReportType === "ADR_ME") htmlOut = buildReportAdrMe(data);
+      else if (activeReportType === "ER_SCAN") htmlOut = buildReportErScan(data);
+      else if (activeReportType === "ROUND_SHEET") htmlOut = buildReportRoundSheet(data);
+
+      sheet.innerHTML = htmlOut;
+    }
+
+    // --- FORMAT 1: HA 3P EXECUTIVE REPORT (Purpose - Process - Performance - CQI) ---
+    function buildReportHA3P(data) {
+      const { periodTitleTH, byDrug, byDept, totals } = data;
+      const wardPct = totals.total ? ((totals.ward / totals.total) * 100).toFixed(1) : "0.0";
+      const erPct = totals.total ? ((totals.er / totals.total) * 100).toFixed(1) : "0.0";
+      const monPct = totals.total ? ((totals.monitored / totals.total) * 100).toFixed(1) : "0.0";
+
+      const top3 = byDrug.filter(d => d.total > 0).slice(0, 3);
+      const zeroDrugs = byDrug.filter(d => d.total === 0).map(d => d.drug_name);
+
+      // Build yearly comparison rows (2567, 2568, 2569 + current selected period)
+      const histRows = yearlyHistory.map((h, i) => {
+        const rate = h.total_orders ? ((h.total_monitored / h.total_orders) * 100) : 0;
+        let trend = "ฐานข้อมูลเดิม";
+        if (i > 0) {
+          const prev = yearlyHistory[i - 1];
+          const prevRate = prev.total_orders ? ((prev.total_monitored / prev.total_orders) * 100) : 0;
+          const diff = rate - prevRate;
+          trend = `${diff >= 0 ? "เพิ่มขึ้น +" : "ลดลง "}${diff.toFixed(1)}%`;
+        }
+        return `<tr>
+          <td style="text-align:center; font-weight:600;">${escapeHtml(h.period_label)}</td>
+          <td style="text-align:center;">${h.total_orders.toLocaleString()}</td>
+          <td style="text-align:center;">${h.total_monitored.toLocaleString()}</td>
+          <td style="text-align:center; font-weight:700;">${rate.toFixed(2)}%</td>
+          <td style="text-align:center;">${h.total_adr || 0} / ${h.total_me || 0}</td>
+          <td>${escapeHtml(h.notes || trend)}</td>
+        </tr>`;
+      }).join("");
+
+      const lastHist = yearlyHistory[yearlyHistory.length - 1];
+      const lastHistRate = (lastHist && lastHist.total_orders) ? ((lastHist.total_monitored / lastHist.total_orders) * 100) : 0;
+      const curRateNum = totals.total ? ((totals.monitored / totals.total) * 100) : 0;
+      const diffFromLast = curRateNum - lastHistRate;
+      const curTrendText = totals.total
+        ? `${diffFromLast >= 0 ? "เพิ่มขึ้น +" : "ลดลง "}${diffFromLast.toFixed(1)}% เทียบปีงบ ${lastHist ? lastHist.fiscal_year : 2569}`
+        : "ยังไม่มีรายการสั่งใช้ในช่วงที่เลือก";
+
+      const drugRowsHtml = byDrug.map((d, idx) => {
+        const share = totals.total ? ((d.total / totals.total) * 100).toFixed(1) + "%" : "0.0%";
+        const rate = d.total ? ((d.monitored / d.total) * 100).toFixed(1) + "%" : "-";
+        return `<tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td style="font-weight:600;">${escapeHtml(d.drug_name)}</td>
+          <td style="text-align:center;">${d.ward.toLocaleString()}</td>
+          <td style="text-align:center;">${d.er.toLocaleString()}</td>
+          <td style="text-align:center;">${d.amps.toLocaleString()}</td>
+          <td style="text-align:center;">${share}</td>
+          <td style="text-align:center; font-weight:700;">${d.total.toLocaleString()}</td>
+          <td style="text-align:center;">${d.monitored.toLocaleString()}</td>
+          <td style="text-align:center; font-weight:700;">${rate}</td>
+          <td style="text-align:center;">${d.adr} / ${d.me}</td>
+        </tr>`;
+      }).join("");
+
+      const mg50 = byDrug.find(d => d.drug_name === "50% Magnesium Sulfate") || { total: 0, monitored: 0 };
+      const mg10 = byDrug.find(d => d.drug_name === "10% Magnesium Sulfate") || { total: 0, monitored: 0 };
+      const mgTot = mg50.total + mg10.total;
+      const mgMon = mg50.monitored + mg10.monitored;
+
+      const deptRowsHtml = byDept.length ? byDept.map((d, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="font-weight:600;">${escapeHtml(d.unit_name)}</td>
+          <td style="text-align:center;">${d.service_type === "WARD" ? "WARD" : "ER"}</td>
+          <td style="text-align:center;">${d.total.toLocaleString()}</td>
+          <td style="text-align:center;">${d.amps.toLocaleString()}</td>
+          <td style="text-align:center;">${d.monitored.toLocaleString()}</td>
+          <td style="text-align:center; font-weight:700;">${d.total ? ((d.monitored / d.total) * 100).toFixed(1) + "%" : "-"}</td>
+          <td style="text-align:center;">${d.incomplete}</td>
+        </tr>`).join("") : `<tr><td colspan="8" style="text-align:center; color:#64748B;">ไม่มีข้อมูลในช่วงเวลาที่เลือก</td></tr>`;
+
+      return `
+        <div style="text-align:center; border-bottom: 2px solid #0F294A; padding-bottom: 8px; margin-bottom: 10px;">
+          <div style="font-size:17px; font-weight:700; color:#0F294A;">เอกสารสรุปผลการดำเนินงานระบบยาความเสี่ยงสูง (High Alert Drugs: HAD) ตามแนวทางมาตรฐาน HA</div>
+          <div style="font-size:13.5px; font-weight:600; color:#334155; margin-top:2px;">ฝ่ายเภสัชกรรม โรงพยาบาลบางระกำ จังหวัดพิษณุโลก (มาตรฐาน HA ตอนที่ II-6 ระบบการจัดการด้านยา)</div>
+          <div style="font-size:13px; color:#1E40AF; font-weight:700; margin-top:3px;">ช่วงเวลาสรุปข้อมูล: ${escapeHtml(periodTitleTH)}</div>
+        </div>
+
+        <div class="rpt-sec-title">1. Purpose (เป้าหมายและขอบเขตการดำเนินงาน)</div>
+        <div style="padding-left:8px;">
+          <div><strong>เป้าหมาย:</strong> เฝ้าระวังและป้องกันความคลาดเคลื่อนทางยา (Medication Error) และอาการไม่พึงประสงค์จากการใช้ยา (ADR) ที่รุนแรงจากการใช้ยาความเสี่ยงสูง เพื่อความปลอดภัยสูงสุดของผู้ป่วย (2P Safety)</div>
+          <div><strong>ขอบเขตรายการยา HAD (12 รายการ):</strong> Adrenaline, Amiodarone, Digoxin, Dopamine, 10% &amp; 50% Magnesium Sulfate, Morphine, Norepinephrine (NE), Nicardipine, Nitroglycerine, Pethidine, Potassium Chloride (KCl) inj และ Streptokinase (SK)</div>
+        </div>
+
+        <div class="rpt-sec-title">2. Process (กระบวนการและการออกแบบระบบ)</div>
+        <div style="padding-left:8px;">${nl2brEscaped(reportNarratives.process)}</div>
+
+        <div class="rpt-sec-title">3. Performance (ผลลัพธ์และแนวโน้มการดำเนินงาน)</div>
+        <div style="padding-left:8px; margin-bottom:6px;">
+          <div><strong>• ภาพรวมการสั่งใช้ยา HAD:</strong> สั่งใช้รวมทั้งสิ้น <strong>${totals.total.toLocaleString()} ครั้ง</strong> (รวม <strong>${totals.amps.toLocaleString()} แอมป์</strong>) แบ่งเป็นผู้ป่วยใน (WARD) <strong>${totals.ward.toLocaleString()} ครั้ง (${wardPct}%)</strong> และห้องฉุกเฉิน (ER) <strong>${totals.er.toLocaleString()} ครั้ง (${erPct}%)</strong></div>
+          <div><strong>• ยาที่มีการสั่งใช้สูงสุด 3 อันดับแรก:</strong> ${top3.length ? top3.map((d, i) => `${i + 1}) ${escapeHtml(d.drug_name)} ${d.total.toLocaleString()} ครั้ง (${totals.total ? ((d.total / totals.total) * 100).toFixed(1) : 0}%)`).join("  |  ") : "ไม่มีรายการสั่งใช้"}</div>
+          <div><strong>• ยาที่ไม่มีการสั่งใช้ (0 ครั้ง):</strong> ${zeroDrugs.length ? escapeHtml(zeroDrugs.join(", ")) : "มีการสั่งใช้ครบทุกรายการ"}</div>
+          <div><strong>• ผลลัพธ์การติดตามและความปลอดภัย:</strong> ติดตามผู้ป่วยได้ <strong>${totals.monitored.toLocaleString()} ครั้ง (${monPct}%)</strong> | รายงานอาการไม่พึงประสงค์ (ADR) <strong>${totals.adr} ราย</strong> | ความคลาดเคลื่อนทางยา (ME) <strong>${totals.me} ครั้ง</strong></div>
+        </div>
+
+        <div style="font-weight:700; font-size:12.8px; color:#0F294A; margin-top:6px;">ตารางที่ 1 เปรียบเทียบผลการติดตามการใช้ยา HAD ย้อนหลังกับช่วงเวลาปัจจุบัน</div>
+        <table>
+          <thead>
+            <tr>
+              <th>ปีงบประมาณ / ช่วงเวลา</th><th>สั่งใช้รวม (ครั้ง)</th><th>ติดตามได้ (ครั้ง)</th><th>อัตราการติดตาม</th><th>ADR / ME</th><th>แนวโน้ม / หมายเหตุ</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${histRows}
+            <tr style="background:#ECFDF5; font-weight:700;">
+              <td style="text-align:center;">ช่วงที่เลือก (${escapeHtml(data.shortTag)})</td>
+              <td style="text-align:center;">${totals.total.toLocaleString()}</td>
+              <td style="text-align:center;">${totals.monitored.toLocaleString()}</td>
+              <td style="text-align:center; color:#166534;">${monPct}%</td>
+              <td style="text-align:center;">${totals.adr} / ${totals.me}</td>
+              <td>${escapeHtml(curTrendText)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="font-weight:700; font-size:12.8px; color:#0F294A; margin-top:8px;">ตารางที่ 2 สรุปจำนวนครั้งการสั่งใช้และการติดตามแยกตามรายชื่อยา HAD ทั้ง 12 รายการ</div>
+        <table>
+          <thead>
+            <tr>
+              <th>ที่</th><th>รายชื่อยา HAD</th><th>WARD</th><th>ER</th><th>แอมป์</th><th>สัดส่วน</th><th>สั่งใช้รวม</th><th>ติดตามได้</th><th>อัตราติดตาม</th><th>ADR/ME</th>
+            </tr>
+          </thead>
+          <tbody>${drugRowsHtml}</tbody>
+          <tfoot>
+            <tr style="background:#E8EFF7; font-weight:700;">
+              <td style="text-align:center;">รวม</td><td>ทั้งหมด 12 รายการ (13 ความแรง)</td>
+              <td style="text-align:center;">${totals.ward.toLocaleString()}</td>
+              <td style="text-align:center;">${totals.er.toLocaleString()}</td>
+              <td style="text-align:center;">${totals.amps.toLocaleString()}</td>
+              <td style="text-align:center;">100.0%</td>
+              <td style="text-align:center;">${totals.total.toLocaleString()}</td>
+              <td style="text-align:center;">${totals.monitored.toLocaleString()}</td>
+              <td style="text-align:center;">${monPct}%</td>
+              <td style="text-align:center;">${totals.adr} / ${totals.me}</td>
+            </tr>
+          </tfoot>
+        </table>
+        <div style="font-size:11.5px; color:#475569; margin-top:-6px; margin-bottom:8px;">
+          หมายเหตุ: 10% และ 50% Magnesium Sulfate นับเป็น 1 รายการในบัญชี HAD 12 รายการ รวมสั่งใช้ ${mgTot.toLocaleString()} ครั้ง (${totals.total ? ((mgTot / totals.total) * 100).toFixed(1) : "0.0"}%) ติดตามได้ ${mgMon.toLocaleString()} ครั้ง (${mgTot ? ((mgMon / mgTot) * 100).toFixed(1) : "0.0"}%)
+        </div>
+
+        <div style="font-weight:700; font-size:12.8px; color:#0F294A; margin-top:8px;">ตารางที่ 3 สรุปการสั่งใช้และการติดตามแยกตามหอผู้ป่วย / แผนก</div>
+        <table>
+          <thead>
+            <tr>
+              <th>ที่</th><th>หอผู้ป่วย / แผนก</th><th>กลุ่ม</th><th>สั่งใช้รวม</th><th>แอมป์</th><th>ติดตามได้</th><th>อัตราติดตาม</th><th>ใบมอนิเตอร์ไม่ครบ</th>
+            </tr>
+          </thead>
+          <tbody>${deptRowsHtml}</tbody>
+        </table>
+
+        <div class="avoid-break">
+          <div class="rpt-sec-title">4. Learning &amp; Improvement (ปัญหา อุปสรรค การแก้ไข และแผนพัฒนาต่อเนื่อง CQI)</div>
+          <div style="padding-left:8px; space-y:4px;">
+            <div><strong>• ปัญหาและอุปสรรค (Gap):</strong> ${nl2brEscaped(reportNarratives.gap)}</div>
+            <div style="margin-top:4px;"><strong>• การแก้ไขเบื้องต้น (Action Taken):</strong> ${nl2brEscaped(reportNarratives.action)}</div>
+            <div style="margin-top:4px;"><strong>• แผนการพัฒนาต่อเนื่อง (CQI / นวัตกรรม):</strong><br>${nl2brEscaped(reportNarratives.cqi)}</div>
+            ${reportNarratives.extra ? `<div style="margin-top:4px;"><strong>• ข้อเสนอแนะเพิ่มเติม:</strong> ${nl2brEscaped(reportNarratives.extra)}</div>` : ""}
+          </div>
+        </div>
+
+        ${buildSignatureBlockHtml("THREE_COL")}
+      `;
+    }
+
+    // --- FORMAT 2: PTC COMMITTEE SUMMARY REPORT ---
+    function buildReportPTC(data) {
+      const { periodTitleTH, filtered, byDrug, byDept, totals } = data;
+      const monPct = totals.total ? ((totals.monitored / totals.total) * 100).toFixed(1) : "0.0";
+      const top5 = byDrug.filter(d => d.total > 0).slice(0, 5);
+      const zeroDrugs = byDrug.filter(d => d.total === 0);
+      const incompleteRows = filtered.filter(t => t.doc_complete === "กรอกไม่ครบ");
+
+      return `
+        <div style="text-align:center; border-bottom: 2px solid #0F294A; padding-bottom: 8px; margin-bottom: 10px;">
+          <div style="font-size:17px; font-weight:700; color:#0F294A;">รายงานสรุปการใช้ยาความเสี่ยงสูง (HAD) เสนอคณะกรรมการเภสัชกรรมและการบำบัด (PTC)</div>
+          <div style="font-size:13.5px; color:#334155;">ฝ่ายเภสัชกรรม โรงพยาบาลบางระกำ จังหวัดพิษณุโลก</div>
+          <div style="font-size:13px; color:#0E7490; font-weight:700; margin-top:3px;">ช่วงเวลาสรุปข้อมูล: ${escapeHtml(periodTitleTH)}</div>
+        </div>
+
+        <div class="rpt-sec-title">1. สรุปตัวชี้วัดสำคัญ (Executive KPI Summary)</div>
+        <table>
+          <thead>
+            <tr><th>สั่งใช้รวม (ครั้ง)</th><th>จำนวนแอมป์</th><th>สัดส่วน WARD / ER</th><th>ติดตามได้ (%)</th><th>พบ ADR (ราย)</th><th>พบ ME (ครั้ง)</th><th>ใบมอนิเตอร์ไม่ครบ</th></tr>
+          </thead>
+          <tbody>
+            <tr style="font-weight:700; text-align:center;">
+              <td>${totals.total.toLocaleString()}</td>
+              <td>${totals.amps.toLocaleString()}</td>
+              <td>${totals.ward} / ${totals.er}</td>
+              <td style="color:#166534;">${totals.monitored} (${monPct}%)</td>
+              <td>${totals.adr}</td>
+              <td>${totals.me}</td>
+              <td style="color:${incompleteRows.length ? "#B45309" : "#166534"};">${incompleteRows.length}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="rpt-sec-title">2. ยา HAD ที่มีการสั่งใช้สูงสุด 5 อันดับแรก และอัตราการติดตาม</div>
+        <table>
+          <thead><tr><th>อันดับ</th><th>ชื่อยา HAD</th><th>WARD</th><th>ER</th><th>แอมป์ที่ใช้</th><th>สั่งใช้รวม</th><th>ติดตามได้</th><th>อัตราติดตาม</th></tr></thead>
+          <tbody>
+            ${top5.length ? top5.map((d, i) => `<tr>
+              <td style="text-align:center;">${i + 1}</td><td style="font-weight:600;">${escapeHtml(d.drug_name)}</td>
+              <td style="text-align:center;">${d.ward}</td><td style="text-align:center;">${d.er}</td>
+              <td style="text-align:center;">${d.amps}</td><td style="text-align:center; font-weight:700;">${d.total}</td>
+              <td style="text-align:center;">${d.monitored}</td><td style="text-align:center; font-weight:700;">${((d.monitored / d.total) * 100).toFixed(1)}%</td>
+            </tr>`).join("") : `<tr><td colspan="8" style="text-align:center; color:#64748B;">ไม่มีรายการสั่งใช้ในช่วงที่เลือก</td></tr>`}
+          </tbody>
+        </table>
+
+        <div class="rpt-sec-title">3. รายการยา HAD ที่ไม่มีการสั่งใช้ (0 ครั้ง) — เฝ้าระวังวันหมดอายุและ Dead Stock</div>
+        <div style="padding:6px 10px; border:1px solid #CBD5E1; background:#F8FAFC; margin-bottom:8px;">
+          ${zeroDrugs.length
+            ? `<strong>พบ ${zeroDrugs.length} รายการ:</strong> ${zeroDrugs.map(d => escapeHtml(d.drug_name)).join(", ")}<br><span style="font-size:12px; color:#475569;">แนวทางบริหารคลัง: ตรวจวันหมดอายุทุกเดือนตามหลัก FEFO พิจารณาปรับยอดสำรอง Min–Max และประสานแลกเปลี่ยนเครือข่ายโรงพยาบาลในจังหวัดล่วงหน้าก่อนหมดอายุ</span>`
+            : "มีการสั่งใช้ยา HAD ครบทุกรายการในช่วงเวลาที่เลือก"}
+        </div>
+
+        <div class="rpt-sec-title">4. สรุปความครอบคลุมและเคสใบมอนิเตอร์กรอกไม่ครบ แยกตามหอผู้ป่วย / แผนก (สำหรับ Feedback)</div>
+        <table>
+          <thead><tr><th>ที่</th><th>แผนก / หอผู้ป่วย</th><th>สั่งใช้ (ครั้ง)</th><th>ติดตามได้ (ครั้ง)</th><th>อัตราติดตาม</th><th>ใบมอนิเตอร์กรอกไม่ครบ</th><th>พบ ADR/ME</th></tr></thead>
+          <tbody>
+            ${byDept.length ? byDept.map((d, i) => `<tr>
+              <td style="text-align:center;">${i + 1}</td><td style="font-weight:600;">${escapeHtml(d.unit_name)}</td>
+              <td style="text-align:center;">${d.total}</td><td style="text-align:center;">${d.monitored}</td>
+              <td style="text-align:center; font-weight:700;">${d.total ? ((d.monitored / d.total) * 100).toFixed(1) + "%" : "-"}</td>
+              <td style="text-align:center; font-weight:700; color:${d.incomplete ? "#B45309" : "#166534"};">${d.incomplete}</td>
+              <td style="text-align:center;">${d.adr} / ${d.me}</td>
+            </tr>`).join("") : `<tr><td colspan="7" style="text-align:center; color:#64748B;">ไม่มีข้อมูล</td></tr>`}
+          </tbody>
+        </table>
+
+        <div class="avoid-break">
+          <div class="rpt-sec-title">5. ข้อเสนอเพื่อพิจารณา / แผนพัฒนาต่อเนื่องเสนอคณะกรรมการ PTC</div>
+          <div style="padding-left:8px;">
+            <div><strong>• แผนพัฒนาต่อเนื่อง (CQI):</strong><br>${nl2brEscaped(reportNarratives.cqi)}</div>
+            <div style="margin-top:4px;"><strong>• ประเด็นขอมติ / ข้อเสนอแนะเข้าที่ประชุม PTC:</strong> ${nl2brEscaped(reportNarratives.extra)}</div>
+          </div>
+        </div>
+
+        ${buildSignatureBlockHtml("THREE_COL")}
+      `;
+    }
+
+    // --- FORMAT 3: ADR & MEDICATION ERROR (CATEGORY A-I) REPORT ---
+    function buildReportAdrMe(data) {
+      const { periodTitleTH, filtered, totals } = data;
+      const cats = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
+      const catCounts = {};
+      cats.forEach(c => { catCounts[c] = 0; });
+      filtered.filter(t => t.has_me === "มี ME").forEach(t => {
+        const c = String(t.me_category || "").toUpperCase();
+        if (catCounts[c] !== undefined) catCounts[c]++;
+      });
+      const incidentRows = filtered.filter(t => t.has_adr === "มี ADR" || t.has_me === "มี ME");
+
+      return `
+        <div style="text-align:center; border-bottom: 2px solid #991B1B; padding-bottom: 8px; margin-bottom: 10px;">
+          <div style="font-size:17px; font-weight:700; color:#991B1B;">รายงานสรุปอุบัติการณ์ ADR และความคลาดเคลื่อนทางยา (Medication Error) กลุ่มยา HAD</div>
+          <div style="font-size:13.5px; color:#334155;">ฝ่ายเภสัชกรรม โรงพยาบาลบางระกำ จังหวัดพิษณุโลก (สำหรับระบบบริหารความเสี่ยง RM และมาตรฐาน HA)</div>
+          <div style="font-size:13px; color:#991B1B; font-weight:700; margin-top:3px;">ช่วงเวลาสรุปข้อมูล: ${escapeHtml(periodTitleTH)}</div>
+        </div>
+
+        <div class="rpt-sec-title">1. สรุปภาพรวมความปลอดภัยจากการติดตามยา HAD</div>
+        <div style="padding-left:8px; margin-bottom:6px;">
+          จากปริมาณการสั่งใช้ยา HAD ทั้งหมด <strong>${totals.total.toLocaleString()} ครั้ง</strong> และดำเนินการติดตามผู้ป่วยจริง <strong>${totals.monitored.toLocaleString()} ครั้ง (${totals.total ? ((totals.monitored / totals.total) * 100).toFixed(1) : "0.0"}%)</strong> พบอุบัติการณ์ดังนี้:
+          <strong>• อาการไม่พึงประสงค์จากการใช้ยา (ADR): ${totals.adr} ราย</strong> &nbsp;|&nbsp;
+          <strong>• ความคลาดเคลื่อนทางยา (Medication Error): ${totals.me} ครั้ง</strong>
+        </div>
+
+        <div class="rpt-sec-title">2. ตารางจำแนกความคลาดเคลื่อนทางยา (Medication Error) ตามระดับความรุนแรง Category A–I</div>
+        <table>
+          <thead>
+            <tr><th>ระดับความรุนแรง</th>${cats.map(c => `<th>Cat ${c}</th>`).join("")}<th>รวม ME</th></tr>
+          </thead>
+          <tbody>
+            <tr style="text-align:center; font-weight:700;">
+              <td style="text-align:left;">จำนวนอุบัติการณ์ (ครั้ง)</td>
+              ${cats.map(c => `<td style="color:${catCounts[c] > 0 ? "#991B1B" : "#64748B"};">${catCounts[c]}</td>`).join("")}
+              <td style="background:#FEE2E2; color:#991B1B;">${totals.me}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="rpt-sec-title">3. รายละเอียดอุบัติการณ์ ADR และ Medication Error ที่พบ (Closed-Loop Action)</div>
+        <table>
+          <thead>
+            <tr><th>ที่</th><th>วันที่</th><th>หน่วยงาน</th><th>HN</th><th>ยา HAD</th><th>ประเภท/ระดับ</th><th>รายละเอียดเหตุการณ์ / การแก้ไข</th><th>ผู้รายงาน</th></tr>
+          </thead>
+          <tbody>
+            ${incidentRows.length ? incidentRows.map((t, i) => {
+              const tags = [];
+              if (t.has_adr === "มี ADR") tags.push("ADR");
+              if (t.has_me === "มี ME") tags.push(`ME (${t.me_category || "-"})`);
+              const detail = [t.adr_detail ? "ADR: " + t.adr_detail : "", t.me_detail ? "ME: " + t.me_detail : ""].filter(Boolean).join(" | ");
+              return `<tr>
+                <td style="text-align:center;">${i + 1}</td>
+                <td style="text-align:center; white-space:nowrap;">${formatThaiDate(t.order_date)}</td>
+                <td>${escapeHtml(t.unit_name || "-")}</td>
+                <td style="text-align:center;">${escapeHtml(t.hn)}</td>
+                <td style="font-weight:600;">${escapeHtml(t.drug_name)}</td>
+                <td style="text-align:center; font-weight:700; color:#991B1B;">${escapeHtml(tags.join(", "))}</td>
+                <td>${escapeHtml(detail || "-")}</td>
+                <td>${escapeHtml(t.pharmacist || "-")}</td>
+              </tr>`;
+            }).join("") : `<tr><td colspan="8" style="text-align:center; padding:12px; color:#166534; font-weight:600;">ไม่พบรายงานอาการไม่พึงประสงค์รุนแรง (ADR = 0 ราย) และไม่พบความคลาดเคลื่อนทางยา (ME = 0 ครั้ง) ในช่วงเวลาที่เลือก</td></tr>`}
+          </tbody>
+        </table>
+
+        <div class="avoid-break">
+          <div class="rpt-sec-title">4. การเฝ้าระวังเชิงรุก (Trigger Tool) และแนวทางป้องกันการเกิดซ้ำ (RCA &amp; CQI)</div>
+          <div style="padding-left:8px;">
+            <div><strong>• การทบทวนด้วย Trigger Tool:</strong> ฝ่ายเภสัชกรรมดำเนินการสุ่มทบทวนเวชระเบียนกรณีมีการสั่งใช้ยาต้านพิษฉุกเฉิน (Naloxone สำหรับ Morphine/Pethidine และ 10% Calcium Gluconate สำหรับ MgSO4) ควบคู่กับการติดตามใบมอนิเตอร์ เพื่อยืนยันความครบถ้วนของการดักจับความเสี่ยง (ลดปัญหา Under-reporting)</div>
+            <div style="margin-top:4px;"><strong>• การวิเคราะห์สาเหตุ / แนวทางแก้ไขและพัฒนา:</strong><br>${nl2brEscaped(reportNarratives.action)}<br>${nl2brEscaped(reportNarratives.extra)}</div>
+          </div>
+        </div>
+
+        ${buildSignatureBlockHtml("THREE_COL")}
+      `;
+    }
+
+    // --- FORMAT 4: ER MONITOR SHEET HANDOVER LOG (FOR MEDICAL RECORDS SCANNING) ---
+    function buildReportErScan(data) {
+      const { periodTitleTH, filtered } = data;
+      const erRows = filtered.filter(t => t.service_type !== "WARD" || (t.unit_name || "").toUpperCase().includes("ER"));
+      const scannedCnt = erRows.filter(t => t.er_scan_status === "ส่งคืนเวชระเบียนแล้ว").length;
+
+      return `
+        <div style="text-align:center; border-bottom: 2px solid #0E7490; padding-bottom: 8px; margin-bottom: 10px;">
+          <div style="font-size:16.5px; font-weight:700; color:#0F294A;">ทะเบียนคุมส่งคืนใบมอนิเตอร์ยาความเสี่ยงสูง (HAD) ห้องฉุกเฉิน (ER) ให้งานเวชระเบียน</div>
+          <div style="font-size:13px; color:#334155;">ฝ่ายเภสัชกรรม โรงพยาบาลบางระกำ — เพื่อสแกนจัดเก็บเป็นหลักฐานถาวรในระบบ OPD อิเล็กทรอนิกส์ (ตาม WI-PM-HAD-01)</div>
+          <div style="font-size:13px; color:#0E7490; font-weight:700; margin-top:3px;">ช่วงเวลา: ${escapeHtml(periodTitleTH)} | ทั้งหมด ${erRows.length} รายการ (ส่งคืนแล้ว ${scannedCnt} / รอส่งคืน ${erRows.length - scannedCnt})</div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:6%;">ที่</th>
+              <th style="width:12%;">วันที่สั่งใช้</th>
+              <th style="width:12%;">HN</th>
+              <th style="width:16%;">ชื่อต้นผู้ป่วย</th>
+              <th style="width:18%;">ยา HAD (แอมป์)</th>
+              <th style="width:12%;">ผลติดตาม</th>
+              <th style="width:12%;">สถานะในระบบ</th>
+              <th style="width:12%;">ลงชื่อผู้รับ (เวชฯ)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${erRows.length ? erRows.map((t, i) => `<tr>
+              <td style="text-align:center;">${i + 1}</td>
+              <td style="text-align:center; white-space:nowrap;">${formatThaiDate(t.order_date)}</td>
+              <td style="text-align:center; font-weight:600;">${escapeHtml(t.hn)}</td>
+              <td>${escapeHtml(t.patient_name || "-")}</td>
+              <td style="font-weight:600;">${escapeHtml(t.drug_name)} (${t.qty_amp})</td>
+              <td style="text-align:center;">${escapeHtml(t.monitor_status)}</td>
+              <td style="text-align:center;">${escapeHtml(t.er_scan_status || "รอส่งคืนเวชระเบียน")}</td>
+              <td></td>
+            </tr>`).join("") : `<tr><td colspan="8" style="text-align:center; padding:14px; color:#64748B;">ไม่มีรายการเคสห้องฉุกเฉิน (ER) ในช่วงเวลาที่เลือก</td></tr>`}
+          </tbody>
+        </table>
+
+        <div style="font-size:12px; color:#475569;">
+          <strong>แนวทางปฏิบัติ:</strong> เภสัชกรตรวจใบมอนิเตอร์เคส ER (กลับบ้าน/Refer) เทียบกับ ER Note ใน HOSxP เสร็จสิ้น แล้วส่งคืนใบมอนิเตอร์ไปยังงานเวชระเบียนภายในวันทำการเดียวกันพร้อมลงลายมือชื่อรับ-ส่ง เพื่อป้องกันเอกสารสูญหาย
+        </div>
+
+        ${buildSignatureBlockHtml("TWO_COL_ER")}
+      `;
+    }
+
+    // --- FORMAT 5: DAILY WARD / ER ROUND SHEET (PAPER BACKUP PLAN) ---
+    function buildReportRoundSheet(data) {
+      const pending = transactions.filter(t => t.monitor_status !== "ติดตามแล้ว");
+      // Group by unit_name
+      const grouped = {};
+      pending.forEach(t => {
+        const u = t.unit_name || "ไม่ระบุแผนก";
+        if (!grouped[u]) grouped[u] = [];
+        grouped[u].push(t);
+      });
+      const units = Object.keys(grouped).sort((a, b) => a.localeCompare(b, "th"));
+
+      return `
+        <div style="text-align:center; border-bottom: 2px solid #0F294A; padding-bottom: 8px; margin-bottom: 10px;">
+          <div style="font-size:16.5px; font-weight:700; color:#0F294A;">ใบตรวจเช็กคิวติดตามใบมอนิเตอร์ยาความเสี่ยงสูง (Daily HAD Ward/ER Round Sheet)</div>
+          <div style="font-size:13px; color:#334155;">ฝ่ายเภสัชกรรม โรงพยาบาลบางระกำ • พิมพ์เมื่อวันที่ ${formatThaiDateFull(getTodayISO())} • คิวรอติดตามทั้งหมด ${pending.length} รายการ</div>
+        </div>
+
+        ${units.length ? units.map(u => `
+          <div class="rpt-sec-title">หอผู้ป่วย / แผนก: ${escapeHtml(u)} (${grouped[u].length} รายการ)</div>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:9%;">เตียง</th>
+                <th style="width:12%;">HN / ชื่อต้น</th>
+                <th style="width:19%;">ยา HAD (แอมป์)</th>
+                <th style="width:26%;">จุดเฝ้าระวังสำคัญ</th>
+                <th style="width:22%;">ผลการตรวจหน้างาน</th>
+                <th style="width:12%;">ลายเซ็นเภสัชฯ</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${grouped[u].map(t => {
+                const meta = getDrugMeta(t.drug_name);
+                return `<tr>
+                  <td style="text-align:center; font-weight:700;">${escapeHtml(t.bed_no || "-")}<div style="font-size:10px; font-weight:400;">${formatThaiDate(t.order_date)}</div></td>
+                  <td><strong>${escapeHtml(t.hn)}</strong><br>${escapeHtml(t.patient_name || "-")}</td>
+                  <td style="font-weight:600; color:#991B1B;">${escapeHtml(t.drug_name)} (${t.qty_amp})</td>
+                  <td style="font-size:11px;">${escapeHtml(meta.monitoring_checklist)}</td>
+                  <td style="font-size:11px; line-height:1.6;">☐ ครบถ้วน ☐ ไม่ครบ<br>☐ ปกติ ☐ ADR ☐ ME (....)</td>
+                  <td></td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        `).join("") : `<div style="text-align:center; padding:30px; color:#166534; font-weight:700;">✨ ไม่มีเคสค้างรอติดตามในขณะนี้ (ติดตามครบทั้งหมดแล้ว)</div>`}
+
+        <div style="font-size:11.5px; color:#475569; margin-top:10px;">
+          *ใช้เป็นแผนสำรองแบบกระดาษ (Manual Backup) เมื่อเดินขึ้นตึกแล้วอินเทอร์เน็ตขัดข้อง จากนั้นนำผลกลับมาอัปเดตลง Web App / Supabase
+        </div>
+      `;
+    }
+
+    // Export current printable report directly to Microsoft Word (.doc)
+    function exportReportWord() {
+      const data = getPeriodData("rpt");
+      const content = document.getElementById("printable-report-sheet").innerHTML;
+      const wordHtml = `<!DOCTYPE html>
+<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+<head>
+<meta charset='utf-8'>
+<title>รายงาน_HAD_รพ_บางระกำ</title>
+<style>
+  @page { size: A4 portrait; margin: 1.5cm; }
+  body { font-family: 'TH SarabunPSK', 'Sarabun', sans-serif; font-size: 14pt; line-height: 1.25; color: #111827; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6pt; margin-bottom: 10pt; }
+  th, td { border: 1px solid #64748B; padding: 4pt 6pt; font-size: 12.5pt; vertical-align: top; }
+  th { background-color: #E8EFF7; color: #0F294A; font-weight: bold; text-align: center; }
+  .rpt-sec-title { background-color: #E8EFF7; border-left: 4pt solid #0F294A; color: #0F294A; font-weight: bold; padding: 4pt 8pt; margin-top: 10pt; margin-bottom: 5pt; font-size: 14.5pt; }
+</style>
+</head>
+<body>${content}</body>
+</html>`;
+      const blob = new Blob(["\ufeff", wordHtml], { type: "application/msword;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `รายงาน_HAD_${activeReportType}_รพ_บางระกำ_${data.shortTag}.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("ดาวน์โหลดไฟล์ Word (.doc) เรียบร้อยแล้ว สามารถเปิดแก้ไขต่อใน Microsoft Word ได้ทันที");
+    }
+
+    // Start app
+    window.addEventListener("DOMContentLoaded", bootstrap);
+  </script>
+</body>
+</html>
